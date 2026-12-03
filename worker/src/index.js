@@ -2,10 +2,10 @@
  * Velura render API — Cloudflare Worker
  *
  * POST /render
- *   { room: <jpeg data URI>, composite: <jpeg data URI>, stone, size, pattern, finish }
+ *   { room: <jpeg data URI>, composite: <jpeg data URI>, surface: 'floor'|'wall', stone, size, pattern, finish }
  *   → { image: <url>, model, remaining }
  *
- * The browser lays the real slab on the floor (true scale + perspective) and sends
+ * The browser lays the real slab on the floor or a wall (true scale + perspective) and sends
  * that composite with the original photo. The model only makes it photoreal:
  * light, shadows, reflections, edges. It is told not to redraw the stone.
  *
@@ -29,16 +29,20 @@ const FINISH_TEXT = {
   Leather: 'a leathered, matte finish with a very fine tactile texture and no reflections',
 };
 
-function prompt({ stone, size, pattern, finish }) {
+function prompt({ surface, stone, size, pattern, finish }) {
   const f = FINISH_TEXT[finish] || FINISH_TEXT.Polished;
+  const wall = surface === 'wall';
+  const what = wall ? 'wall cladding' : 'floor';
   return [
     'You are given two photos of the same room.',
     'Image 1 is the original, untouched photo.',
-    `Image 2 is the same photo in which a new natural stone floor has been digitally laid: ${stone || 'natural marble'}, ${size || ''} ${pattern || ''} layout.`,
-    'Produce a single photorealistic photograph of this room with the new floor, as if it had really been installed and photographed with the same camera.',
-    'STONE — keep exactly as in image 2: the colour, the veining and its positions, the tile layout and joint lines, the tile scale and the perspective. Do not redraw, simplify, rotate or invent stone patterns. Do not change the stone type.',
-    'ROOM — keep everything that is not floor exactly as in image 1: walls, skirting, furniture, rugs, objects, plants, windows, doors, people and the view outside. Do not add, remove, move or restyle anything. Same framing, crop and aspect ratio.',
-    `REALISM — make the floor physically believable: match the room\'s light direction, brightness and colour temperature; soft contact shadows where furniture legs and objects meet the floor; light falloff from windows; ${f}.`,
+    `Image 2 is the same photo in which ${wall ? 'natural stone cladding has been digitally applied to one wall' : 'a new natural stone floor has been digitally laid'}: ${stone || 'natural marble'}, ${size || ''} ${pattern || ''} layout.`,
+    `Produce a single photorealistic photograph of this room with the new ${what}, as if it had really been installed and photographed with the same camera.`,
+    'STONE — keep exactly as in image 2: the colour, the veining and its positions, the tile layout and joint lines, the tile scale and the perspective. Do not redraw, simplify, rotate or invent stone patterns. Do not change the stone type. Apply stone only where image 2 shows it.',
+    `ROOM — keep everything that is not the new ${what} exactly as in image 1: ${wall ? 'the floor, ceiling, other walls' : 'walls, skirting'}, furniture, rugs, objects, plants, windows, doors, people and the view outside. Do not add, remove, move or restyle anything. Same framing, crop and aspect ratio.`,
+    wall
+      ? `REALISM — make the cladding physically believable: match the room\'s light direction, brightness and colour temperature; keep the shadows that furniture, shelves and frames cast on that wall; clean edges at the ceiling, floor and corners; ${f}.`
+      : `REALISM — make the floor physically believable: match the room\'s light direction, brightness and colour temperature; soft contact shadows where furniture legs and objects meet the floor; light falloff from windows; ${f}.`,
     'Natural photographic grain and sharpness matching image 1. No text, no watermark.',
   ].join(' ');
 }
@@ -172,7 +176,7 @@ export default {
     if (!lim.ok) return json({ error: lim.reason }, 429, H);
 
     const clean = v => String(v || '').slice(0, 60).replace(/[^\w\s×x·\-.()&']/g, '');
-    const promptText = prompt({ stone: clean(body.stone), size: clean(body.size), pattern: clean(body.pattern), finish: clean(body.finish) });
+    const promptText = prompt({ surface: body.surface === 'wall' ? 'wall' : 'floor', stone: clean(body.stone), size: clean(body.size), pattern: clean(body.pattern), finish: clean(body.finish) });
 
     if (env.GEMINI_KEY) {
       const g = await renderWithGemini(env, promptText, room, composite);
