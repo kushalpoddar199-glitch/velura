@@ -185,7 +185,6 @@
     back.addEventListener('click', e => { if (e.target === back || e.target.closest('.vq-x')) close(); });
     addEventListener('keydown', function k(e) { if (e.key === 'Escape') { close(); removeEventListener('keydown', k); } });
     const form = back.querySelector('form'), err = back.querySelector('.err');
-    if (o.use) form.elements.use.value = o.use;
     setTimeout(() => form.area.focus(), 300);
     form.addEventListener('submit', async e => {
       e.preventDefault();

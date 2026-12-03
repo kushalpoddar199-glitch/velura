@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Velura · Your Room</title>
-<meta name="description" content="Upload a photo of your room and see any Velura stone on your floor or walls.">
+<meta name="description" content="Upload a photo of your room and see any Velura stone on your floor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
@@ -310,28 +310,6 @@ header{height:var(--hh)}
   #gl,#aiCv{object-fit:cover}
   #canvasWrap{height:75vw;overflow:hidden}
 }
-
-/* ── surfaces: floor / wall ─────────────────────────────── */
-#surf{position:absolute;left:12px;top:12px;z-index:7;display:flex;gap:2px;padding:4px;background:rgba(14,13,12,.86);border:1px solid var(--line);border-radius:999px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
-#surf button{height:32px;padding:0 16px;border-radius:999px;font-size:10px;letter-spacing:.2em;text-transform:uppercase;color:var(--dim-2);transition:background .3s,color .3s}
-#surf button.on{background:var(--gold);color:#140f07;font-weight:500}
-#surf button:disabled{opacity:.4;cursor:default}
-.tagL{top:62px}
-#wallBar{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 8px;background:rgba(14,13,12,.9);border:1px solid var(--line);border-radius:999px;font-size:11px;letter-spacing:.1em;text-transform:uppercase;z-index:5;white-space:nowrap}
-#wallBar .chips{flex-wrap:nowrap}
-#wallBar .hint{color:var(--dim);padding:0 8px}
-#quadSvg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-#quadSvg polygon{fill:none;stroke:var(--gold);stroke-width:1;stroke-dasharray:5 4}
-.handle{position:absolute;z-index:7;width:44px;height:44px;margin:-22px 0 0 -22px;pointer-events:auto;touch-action:none;cursor:grab}
-.handle:after{content:'';position:absolute;inset:13px;border-radius:50%;background:var(--gold);border:2px solid var(--ivory);box-shadow:0 2px 10px rgba(0,0,0,.6)}
-/* wall mode shows the whole photo, clear of the toolbars, so every corner can be reached */
-#canvasWrap.wall #gl,#canvasWrap.wall #aiCv{object-fit:contain!important;position:absolute;left:0;top:58px;width:100%;height:calc(100% - 196px)!important}
-#canvasWrap.wall #overlay{top:58px;bottom:138px}
-#canvasWrap.wall #modeTag{bottom:8px}
-.wallOnly{display:none}
-#panel.wall .wallOnly{display:block}
-#panel.wall .floorOnly{display:none}
-@media (max-width:860px){#wallBar{bottom:70px;max-width:calc(100% - 16px)}#wallBar .hint{display:none}#surf{left:8px;top:8px}#surf button{padding:0 12px;height:30px}.tagL{top:54px}}
 </style>
 <script src="velura.js"></script>
 </head>
@@ -351,7 +329,7 @@ header{height:var(--hh)}
   <div class="wrap">
     <div class="eyebrow">Material intelligence · Photo mode</div>
     <h1>Your room.<br><em>Any stone.</em></h1>
-    <p class="lead">Upload a photo of your space. Velura finds the floor and walls and sets real slabs from our collection on them, in perspective.</p>
+    <p class="lead">Upload a photo of your space. Velura finds the floor and lays real slabs from our collection on it, in true scale and perspective.</p>
     <label id="drop">
       <div class="big">Upload a room photo</div>
       <div class="small">Tap to choose, or drop a JPG / PNG here</div>
@@ -371,7 +349,6 @@ header{height:var(--hh)}
 <section id="studio" class="hidden">
   <div id="stage">
     <div id="cmp" class="hidden"></div>
-    <div id="surf" role="group" aria-label="Surface"><button class="on" data-surf="floor">Floor</button><button data-surf="wall">Wall</button></div>
     <div id="canvasWrap">
       <canvas id="gl"></canvas>
       <canvas id="aiCv" class="hidden"></canvas>
@@ -379,7 +356,6 @@ header{height:var(--hh)}
         <div id="divider" class="hidden"><i></i></div>
         <div class="tagL hidden" id="tagL">Before</div>
         <div class="tagR hidden" id="tagR">Velura</div>
-        <div id="quad" class="hidden"><svg id="quadSvg"><polygon id="quadPoly"/></svg><i class="handle" data-c="0"></i><i class="handle" data-c="1"></i><i class="handle" data-c="2"></i><i class="handle" data-c="3"></i></div>
         <div id="horizon" class="hidden"><span>Drag to the horizon</span></div>
         <div id="brushRing" class="hidden"></div>
         <div id="modeTag" class="hidden">Live preview</div>
@@ -391,13 +367,10 @@ header{height:var(--hh)}
       <span style="color:var(--dim)">Size</span><input type="range" id="brushSize" min="10" max="160" value="50">
     </div>
 
-    <div id="wallBar" class="hidden"><span class="hint">Drag the corners to fit your wall</span><div class="chips" id="wallPicks"></div></div>
-
     <nav id="tools">
       <button class="tool" data-tool="compare" title="Before / after"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="2" y="2.5" width="12" height="11" rx="1"/><path d="M8 1v14"/></svg><span class="tl">Compare</span></button>
       <button class="tool" data-tool="move" title="Shift the tiles"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg><span class="tl">Shift</span></button>
       <button class="tool" data-tool="brush" title="Refine the floor edges"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M10.5 2.5l3 3-6.5 6.5-3-3zM4 9.5 2.5 13.5 6.5 12"/></svg><span class="tl">Refine</span></button>
-      <button class="tool hidden" data-tool="corners" title="Fit the wall corners"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M3 3.5 13 2v12L3 12.5z"/></svg><span class="tl">Corners</span></button>
       <button class="tool" data-tool="horizon" title="Adjust perspective"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 7h14M3 14l4-7M13 14 9 7M8 14V7"/></svg><span class="tl">Perspective</span></button>
     </nav>
 
@@ -441,17 +414,14 @@ header{height:var(--hh)}
         <div class="label">Pattern</div><div class="chips" id="patterns"></div>
         <div class="label">Finish</div><div class="chips" id="finishes"></div>
         <div class="label">Joints</div><div class="chips" id="joints"></div>
-        <div class="wallOnly"><div class="label" style="margin-top:20px">Veins</div><div class="chips" id="turns" style="margin-bottom:20px"></div></div>
         <div class="label">Rotation <span id="angleVal">0°</span></div>
         <input type="range" id="angle" min="-45" max="45" step="0.5" value="0">
       </div>
       <div class="sec" id="secFine">
         <div class="label">Match room light <span id="lightVal"></span></div>
         <input type="range" id="light" min="0" max="100" value="85">
-        <div class="floorOnly"><div class="label" style="margin-top:18px">Level <span id="rollVal">0°</span></div>
-        <input type="range" id="roll" min="-8" max="8" step="0.1" value="0"></div>
-        <div class="wallOnly"><div class="label" style="margin-top:18px">Wall height <span id="wallHVal"></span></div>
-        <input type="range" id="wallH" min="0.6" max="5" step="0.05" value="2.9"></div>
+        <div class="label" style="margin-top:18px">Level <span id="rollVal">0°</span></div>
+        <input type="range" id="roll" min="-8" max="8" step="0.1" value="0">
         <div class="label" style="margin-top:18px">Vein scale <span id="veinVal"></span></div>
         <input type="range" id="vein" min="50" max="200" value="100">
       </div>
@@ -505,7 +475,6 @@ const S = {
   size: SIZES[1], pattern: 0, finish: FINISHES[0], angle: 0, offset: [0, 0],
   horizon: 0, roll: 0, light: .85, vein: 1, tool: 'none', split: .5, brush: 'add',
   floorMean: .5, exposure: 1, family: 'all', query: '', ready: false, maskVer: 0, photoId: 0, ai: null, rendering: false, mix: 1, prevTex: null, list: [], seam: true,
-  surface: 'floor', saved: {}, floorMask: null, wallBase: null, quad: null, walls: [], wallIdx: 0, wallH: 2.9, turn: 0, detecting: false,
 };
 
 /* ── utilities ───────────────────────────────────────────── */
@@ -588,8 +557,6 @@ uniform sampler2D uOrig, uMask, uIllum, uDist, uRefl, uStone, uPrev;
 uniform vec2 uRes, uTile, uSlab, uOffset;
 uniform float uF, uTheta, uRoll, uCamH, uAngle, uGloss, uLight, uExposure, uSplit, uJoint, uHasStone, uMix, uHasPrev, uSeam;
 uniform int uPattern;
-uniform mat3 uHom;
-uniform float uWall, uWallW;
 
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -618,10 +585,6 @@ void main(){
   den = max(den, .5);
   float t = uCamH/den;
   vec2 P = vec2(t*u, t*(uF*ct - v*st));              // floor point (m): X right, Z away
-  if (uWall > .5) {                                   // wall point (m): X right, Y down, from the 4 corners
-    vec3 h = uHom*vec3(px, 1.);
-    P = h.xy/h.z; vis = 1.;
-  }
 
   // pattern space
   float ca = cos(uAngle), sa = sin(uAngle);
@@ -662,7 +625,7 @@ void main(){
   gRefl = toLin(texture(uRefl, vec2(vUv.x, max(ry, 0.)/uRes.y)).rgb);
   float cosA = clamp(den/length(vec3(u, v, uF)), 0., 1.);
   float fres = .04 + .6*pow(1. - cosA, 3.);
-  gW = uGloss*fres*exp(-d/(.3*uRes.y))*smoothstep(0., .04*uRes.y, ry)*(1. - uWall);
+  gW = uGloss*fres*exp(-d/(.3*uRes.y))*smoothstep(0., .04*uRes.y, ry);
 
   vec3 res = finishStone(toLin(textureGrad(uStone, suv, gx, gy).rgb)*tv, toLin(textureLod(uStone, vec2(.5), 12.).rgb));
 
@@ -675,8 +638,7 @@ void main(){
     if (uPattern == 1) cq.x -= .5*uTile.x*mod(cell.y, 2.);
     cq -= uOffset;
     float zc = -sa*cq.x + ca*cq.y;                      // tile centre distance from camera (m)
-    float along = uWall > .5 ? (ca*cq.x + sa*cq.y)/uWallW : zc/9.;   // walls reveal left to right
-    float order = clamp(along, 0., 1.)*.72 + hash(cell + 7.3)*.28;
+    float order = clamp(zc/9., 0., 1.)*.72 + hash(cell + 7.3)*.28;
     float tt = uMix*1.32 - order;
     float k = smoothstep(0., .1, tt);
     float glint = exp(-pow((tt - .05)/.03, 2.))*(1. - smoothstep(.75, 1., uMix));
@@ -697,7 +659,7 @@ function initGL() {
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uRes', 'uTile', 'uSlab', 'uOffset', 'uF', 'uTheta', 'uRoll', 'uCamH', 'uAngle', 'uGloss', 'uLight', 'uExposure', 'uSplit', 'uJoint', 'uHasStone', 'uPattern', 'uPrev', 'uMix', 'uHasPrev', 'uSeam', 'uHom', 'uWall', 'uWallW'])
+  for (const n of ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uRes', 'uTile', 'uSlab', 'uOffset', 'uF', 'uTheta', 'uRoll', 'uCamH', 'uAngle', 'uGloss', 'uLight', 'uExposure', 'uSplit', 'uJoint', 'uHasStone', 'uPattern', 'uPrev', 'uMix', 'uHasPrev', 'uSeam'])
     U[n] = gl.getUniformLocation(prog, n);
   ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uPrev'].forEach((n, i) => gl.uniform1i(U[n], i));
   aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -754,9 +716,7 @@ function draw() {
   gl.uniform2f(U.uRes, S.W, S.H);
   gl.uniform1f(U.uF, f); gl.uniform1f(U.uTheta, theta); gl.uniform1f(U.uRoll, S.roll);
   gl.uniform1f(U.uCamH, CFG.camHeight);
-  gl.uniform1f(U.uAngle, (S.angle + (isWall() ? S.turn : 0)) * Math.PI / 180);
-  gl.uniform1f(U.uWall, isWall() ? 1 : 0);
-  if (isWall()) { const w = wallGeom(); gl.uniformMatrix3fv(U.uHom, false, w.gl); gl.uniform1f(U.uWallW, w.w); }
+  gl.uniform1f(U.uAngle, S.angle * Math.PI / 180);
   gl.uniform2f(U.uOffset, S.offset[0], S.offset[1]);
   gl.uniform1i(U.uPattern, S.pattern);
   gl.uniform1f(U.uGloss, S.finish.gloss);
@@ -798,7 +758,6 @@ async function loadPhoto(blobOrUrl) {
   S.photoCanvas = c; S.photoId++; S.ai = null;
   S.rgba = ctx.getImageData(0, 0, S.W, S.H).data;
   S.mask = new Float32Array(S.W * S.H);
-  resetSurfaces();
   S.offset = [0, 0]; S.angle = 0; S.roll = 0; $('angle').value = 0; $('roll').value = 0; syncLabels();
   S.horizon = S.H * .42;
 
@@ -814,21 +773,13 @@ async function loadPhoto(blobOrUrl) {
 
   hud(true, 'Reading your floor', 'Finding where the floor is…', null);
   await nextFrame();
-  const photo = S.photoId;
-  S.detecting = true; syncSurfButtons();
-  const found = await detectSurfaces(c);
-  if (photo !== S.photoId) return;                       // a newer photo replaced this one
-  S.detecting = false; syncSurfButtons(); hud(false);
-  if (!found.floor) {
-    if (found.wall) { findWalls(); setSurface('wall'); toast('Not much floor in view, so we selected a wall.'); }
-    else { findWalls(); setTool('brush'); }
-    return;
-  }
+  const ok = await detectFloor(c);
+  hud(false);
+  if (!ok) { setTool('brush'); return; }
   autoAlign();
-  findWalls();
   pushMask(); prepLight(); prepDist();
   reveal(null);
-  if (!window.__veluraTest) toast(found.wall ? 'Floor found. Switch to Wall to try the stone on a wall.' : 'Floor found. Try a few stones — Refine edges if anything is off.');
+  if (!window.__veluraTest) toast('Floor found. Try a few stones — Refine edges if anything is off.');
 }
 
 /* precompute illumination (from the photo) and blurred reflection source */
@@ -913,245 +864,34 @@ async function getSegmenter() {
   }
   throw lastErr;
 }
-// one segmentation pass gives both surfaces
-async function detectSurfaces(c) {
-  const found = { floor: false, wall: false };
+async function detectFloor(c) {
   try {
     const seg = await getSegmenter();
-    hud(true, 'Reading your room', 'Finding the floor and walls…', null);
+    hud(true, 'Reading your floor', 'Finding where the floor is…', null);
     await nextFrame();
-    const out = await seg(c.toDataURL('image/jpeg', .92));
-    const binOf = name => {
-      const hit = out.find(o => String(o.label).trim().toLowerCase().split(/[;,]/)[0] === name);
-      if (!hit) return null;
-      const mk = hit.mask, n = S.W * S.H, bin = new Uint8Array(n);
-      // mask may come back at a different size; sample nearest
-      const sx = mk.width / S.W, sy = mk.height / S.H, ch = mk.channels || 1;
-      for (let y = 0; y < S.H; y++) {
-        const my = Math.min(mk.height - 1, (y * sy) | 0);
-        for (let x = 0; x < S.W; x++) bin[y * S.W + x] = mk.data[(my * mk.width + Math.min(mk.width - 1, (x * sx) | 0)) * ch] > 127 ? 1 : 0;
-      }
-      return bin;
-    };
-    const area = b => { let a = 0; for (let i = 0; i < b.length; i++) a += b[i]; return a / b.length; };
-    const wall = binOf('wall');
-    if (wall) {
-      dropSpecks(wall, S.W, S.H, wall.length * .004);        // holes stay: switches, frames and shelves are real
-      if (area(wall) >= .03) { S.wallBase = soften(wall); found.wall = true; }
+    const url = c.toDataURL('image/jpeg', .92);
+    const out = await seg(url);
+    const floor = out.find(o => String(o.label).trim().toLowerCase().startsWith('floor'));
+    if (!floor) throw new Error('no-floor');
+    const mk = floor.mask, n = S.W * S.H, bin = new Uint8Array(n);
+    // mask may come back at a different size; sample nearest
+    const sx = mk.width / S.W, sy = mk.height / S.H, ch = mk.channels || 1;
+    for (let y = 0; y < S.H; y++) {
+      const my = Math.min(mk.height - 1, (y * sy) | 0);
+      for (let x = 0; x < S.W; x++) bin[y * S.W + x] = mk.data[(my * mk.width + Math.min(mk.width - 1, (x * sx) | 0)) * ch] > 127 ? 1 : 0;
     }
-    const floor = binOf('floor');
-    if (floor) {
-      cleanMask(floor, S.W, S.H);
-      if (area(floor) >= .02) { setMaskFromBinary(floor); S.floorMask = S.mask; found.floor = true; }
-    }
-    if (!found.floor && !found.wall) toast('We couldn’t find a floor or wall. Paint it in with the brush.', 5000);
+    cleanMask(bin, S.W, S.H);
+    let area = 0; for (let i = 0; i < n; i++) area += bin[i];
+    if (area < n * .02) throw new Error('no-floor');
+    setMaskFromBinary(bin);
+    return true;
   } catch (e) {
     console.warn(e);
-    toast('Surface detection isn’t available right now. Paint the area with the brush.', 5000);
-  }
-  return found;
-}
-const soften = bin => blur(Float32Array.from(bin), S.W, S.H, Math.max(1, S.W / 900), 2);
-function dropSpecks(bin, w, h, minArea) {
-  const n = w * h, seen = new Uint8Array(n), stack = new Int32Array(n);
-  for (let s = 0; s < n; s++) {
-    if (!bin[s] || seen[s]) continue;
-    let sp = 0; const members = []; stack[sp++] = s; seen[s] = 1;
-    while (sp) {
-      const p = stack[--sp], x = p % w, y = (p / w) | 0; members.push(p);
-      for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1])
-        if (q >= 0 && bin[q] && !seen[q]) { seen[q] = 1; stack[sp++] = q; }
-    }
-    if (members.length < minArea) for (const p of members) bin[p] = 0;
+    if (String(e.message) === 'no-floor') toast('We couldn’t see enough floor. Paint it in with the brush.', 5000);
+    else toast('Floor detection isn’t available right now. Paint your floor with the brush.', 5000);
+    return false;
   }
 }
-
-/* ── walls ───────────────────────────────────────────────
-   A wall is a rectangle seen in perspective: four corners in the photo (TL, TR, BR, BL).
-   Its true proportions follow from the camera focal length; the height sets the scale.
-   The stone shows where the pixel is detected as wall AND lies between the two side edges,
-   so furniture stays in front and a neighbouring wall at a corner is left alone.            */
-const isWall = () => S.surface === 'wall';
-
-// 3×3 homography taking the unit square (0,0)(1,0)(1,1)(0,1) to the quad
-function squareToQuad(q) {
-  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
-  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
-  const den = dx1 * dy2 - dx2 * dy1 || 1e-6;
-  const g = (sx * dy2 - dx2 * sy) / den, h = (dx1 * sy - sx * dy1) / den;
-  return [x1 - x0 + g * x1, x3 - x0 + h * x3, x0, y1 - y0 + g * y1, y3 - y0 + h * y3, y0, g, h, 1];   // row major
-}
-function invert3(m) {
-  const [a, b, c, d, e, f, g, h, i] = m;
-  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C || 1e-12;
-  return [A, c * h - b * i, b * f - c * e, B, a * i - c * g, c * d - a * f, C, b * g - a * h, a * e - b * d].map(v => v / det);
-}
-function wallGeom(quad = S.quad, height = S.wallH) {
-  const m = squareToQuad(quad), f = CFG.focal * Math.max(S.W, S.H), cx = S.W / 2, cy = S.H / 2;
-  const len = k => Math.hypot((m[k] - cx * m[6 + k]) / f, (m[3 + k] - cy * m[6 + k]) / f, m[6 + k]);
-  const aspect = Math.min(8, Math.max(.15, len(0) / (len(1) || 1e-6)));
-  const w = height * aspect;
-  const inv = invert3(m);                                    // photo px → unit square
-  const r = [inv[0] * w, inv[1] * w, inv[2] * w, inv[3] * height, inv[4] * height, inv[5] * height, inv[6], inv[7], inv[8]];
-  return { w, h: height, m: r, gl: new Float32Array([r[0], r[3], r[6], r[1], r[4], r[7], r[2], r[5], r[8]]) };   // column major for GL
-}
-function wallPoint(x, y) {
-  const m = wallGeom().m, z = m[6] * x + m[7] * y + m[8];
-  return Math.abs(z) < 1e-9 ? null : [(m[0] * x + m[1] * y + m[2]) / z, (m[3] * x + m[4] * y + m[5]) / z];
-}
-
-// a 3D point (X right, D below the camera, Z away) back into the photo
-function projectPoint(X, D, Z) {
-  const { f, theta } = cam(), st = Math.sin(theta), ct = Math.cos(theta), den = D * st + Z * ct;
-  if (den < .05) return null;
-  const u = f * X / den, v = f * (D * ct - Z * st) / den, cr = Math.cos(S.roll), sr = Math.sin(S.roll);
-  return [S.W / 2 + cr * u + sr * v, S.H / 2 - sr * u + cr * v];
-}
-
-/* wall candidates: (1) walls standing on a straight floor edge, (2) the visible wall regions themselves */
-function findWalls() {
-  const { W, H } = S, base = S.wallBase, found = [];
-  const clampPt = p => [Math.min(W * .995, Math.max(W * .005, p[0])), Math.min(H * .995, Math.max(H * .012, p[1]))];
-  if (base && S.floorMask) {
-    const keep = S.mask; S.mask = S.floorMask;
-    const lines = floorEdges().sort((a, b) => Math.hypot(b.p1[0] - b.p0[0], b.p1[1] - b.p0[1]) - Math.hypot(a.p1[0] - a.p0[0], a.p1[1] - a.p0[1]));
-    S.mask = keep;
-    for (const l of lines) {
-      const [a, b] = l.p0[0] <= l.p1[0] ? [l.p0, l.p1] : [l.p1, l.p0];
-      if (b[0] - a[0] < W * .12) continue;
-      let on = 0, tot = 0;                                   // is there wall just above this edge?
-      for (let k = .05; k < 1; k += .05) for (const up of [.03, .07, .12]) {
-        const x = Math.round(a[0] + (b[0] - a[0]) * k), y = Math.round(a[1] + (b[1] - a[1]) * k - H * up);
-        if (y < 0 || x < 0 || x >= W) continue; tot++; on += base[y * W + x] > .5;
-      }
-      if (!tot || on / tot < .45) continue;
-      const A = floorPoint(a[0], a[1]), B = floorPoint(b[0], b[1]); if (!A || !B) continue;
-      // raise the edge up to ceiling height, or to the top of the photo, whichever comes first
-      let h = 2.9, tl = null, tr = null;
-      for (; h > .6; h -= .05) {
-        tl = projectPoint(A[0], CFG.camHeight - h, A[1]); tr = projectPoint(B[0], CFG.camHeight - h, B[1]);
-        if (tl && tr && tl[1] >= H * .012 && tr[1] >= H * .012) break;
-      }
-      if (!tl || !tr || h <= .6) continue;
-      const quad = [clampPt(tl), clampPt(tr), clampPt(b), clampPt(a)];
-      if (found.some(w => Math.abs(w.quad[3][0] - quad[3][0]) + Math.abs(w.quad[2][0] - quad[2][0]) < W * .12)) continue;
-      found.push({ quad, h: Math.round(h * 20) / 20 });
-      if (found.length === 3) break;
-    }
-  }
-  if (base) {                                              // flat-on fallback: bounding box of the largest wall area
-    let x0 = W, x1 = 0, y0 = H, y1 = 0;
-    const cols = new Float32Array(W), rows = new Float32Array(H); let n = 0;
-    for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) if (base[y * W + x] > .5) { cols[x]++; rows[y]++; n++; }
-    const range = a => { let acc = 0, lo = -1, hi = a.length - 1; for (let i = 0; i < a.length; i++) { acc += a[i]; if (lo < 0 && acc > n * .01) lo = i; if (acc >= n * .99) { hi = i; break; } } return [Math.max(0, lo), hi]; };
-    if (n) { [x0, x1] = range(cols); [y0, y1] = range(rows); }
-    if (x1 - x0 > W * .1 && y1 - y0 > H * .1) {
-      const quad = [clampPt([x0, y0]), clampPt([x1, y0]), clampPt([x1, y1]), clampPt([x0, y1])];
-      found.push({ quad, h: Math.round(Math.min(3.2, Math.max(1.2, 2.9 * (y1 - y0) / (H * .75))) * 20) / 20, whole: true });
-    }
-  }
-  if (!found.length) found.push({ quad: [[W * .2, H * .12], [W * .8, H * .12], [W * .8, H * .65], [W * .2, H * .65]], h: 2.7, manual: true });
-  S.walls = found;
-  pickWall(0, false);
-}
-function pickWall(i, apply = true) {
-  const w = S.walls[i]; if (!w) return;
-  S.wallIdx = i; S.quad = w.quad.map(p => p.slice()); S.wallH = w.h;
-  $('wallH').value = S.wallH; syncLabels(); drawWallPicks();
-  if (isWall() && apply) { S.offset = [0, 0]; applyWallClip(); relight(); placeOverlay(); }
-}
-function drawWallPicks() {
-  $('wallPicks').innerHTML = S.walls.length > 1 ? S.walls.map((w, i) => `<button class="chip${i === S.wallIdx ? ' on' : ''}" data-w="${i}">${w.whole ? 'Whole' : 'Wall ' + (i + 1)}</button>`).join('') : '';
-}
-/* wall mask = detected (or painted) wall, limited to the span between the quad's side edges */
-function applyWallClip() {
-  const { W, H, quad } = S, n = W * H;
-  if (!S.wallBase) S.wallBase = new Float32Array(n);
-  let any = false; for (let i = 0; i < n; i += 5) if (S.wallBase[i] > .5) { any = true; break; }
-  const centre = [0, 1].map(k => (quad[0][k] + quad[1][k] + quad[2][k] + quad[3][k]) / 4);
-  const edge = (a, b) => { let nx = -(b[1] - a[1]), ny = b[0] - a[0]; const L = Math.hypot(nx, ny) || 1; nx /= L; ny /= L; const s = (centre[0] - a[0]) * nx + (centre[1] - a[1]) * ny < 0 ? -1 : 1; return [nx * s, ny * s, -(a[0] * nx + a[1] * ny) * s]; };
-  // with nothing detected, the four corners alone define the wall
-  const sides = [edge(quad[0], quad[3]), edge(quad[1], quad[2])];
-  if (!any) sides.push(edge(quad[0], quad[1]), edge(quad[3], quad[2]));
-  const out = new Float32Array(n);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const i = y * W + x, base = any ? S.wallBase[i] : 1; if (base <= 0) continue;
-    let a = base;
-    for (const e of sides) { const d = e[0] * x + e[1] * y + e[2] + .5; if (d <= 0) { a = 0; break; } if (d < 1) a *= d; }
-    out[i] = a;
-  }
-  S.mask = out;
-}
-function relight() { pushMask(); prepLight(); prepDist(); render(); }
-
-const KEEP = ['offset', 'angle', 'seam', 'size', 'pattern'];
-function resetSurfaces() {
-  S.surface = 'floor'; S.saved = {}; S.floorMask = S.wallBase = S.quad = null; S.walls = []; S.wallIdx = 0; S.turn = 0; S.wallH = 2.9;
-  S.tool = 'none'; setTool('none'); syncSurfaceUI();
-}
-function setSurface(name) {
-  if (name === S.surface || !S.ready || S.detecting) return;
-  cancelAnimationFrame(revealRaf); S.mix = 1; S.prevTex = null;
-  S.saved[S.surface] = Object.fromEntries(KEEP.map(k => [k, S[k]]));
-  if (!isWall()) S.floorMask = S.mask;
-  S.surface = name;
-  const next = S.saved[name] || { offset: [0, 0], angle: name === 'wall' ? 0 : S.angle, seam: true, size: S.size, pattern: S.pattern };
-  Object.assign(S, next); $('angle').value = S.angle;
-  if (isWall()) { if (!S.quad) findWalls(); applyWallClip(); }
-  else S.mask = S.floorMask || new Float32Array(S.W * S.H);
-  syncSurfaceUI(); syncLayoutChips(); syncLabels();
-  S.tool = 'none'; setTool(isWall() ? 'corners' : 'none');
-  relight(); fitCanvas();
-  if (S.stone) reveal(null);
-}
-function syncSurfButtons() { document.querySelectorAll('[data-surf]').forEach(b => { b.disabled = S.detecting; b.classList.toggle('on', b.dataset.surf === S.surface); }); }
-function syncSurfaceUI() {
-  const w = isWall();
-  syncSurfButtons();
-  $('panel').classList.toggle('wall', w); $('canvasWrap').classList.toggle('wall', w);
-  document.querySelector('[data-tool=corners]').classList.toggle('hidden', !w);
-  document.querySelector('[data-tool=horizon]').classList.toggle('hidden', w);
-  document.querySelector('[data-brush=add]').textContent = w ? 'Add wall' : 'Add floor';
-}
-function placeQuad() {
-  const on = isWall() && S.tool === 'corners' && S.quad;
-  $('quad').classList.toggle('hidden', !on); $('wallBar').classList.toggle('hidden', !on);
-  if (!on) return;
-  const v = view(), pts = S.quad.map(p => [v.offX + p[0] * v.s, v.offY + p[1] * v.s]);
-  $('quadPoly').setAttribute('points', pts.map(p => p.join(',')).join(' '));
-  document.querySelectorAll('.handle').forEach((h, i) => { h.style.left = pts[i][0] + 'px'; h.style.top = pts[i][1] + 'px'; });
-}
-// corners must stay a convex quad, otherwise the perspective folds over itself
-function isConvex(q) {
-  let sign = 0;
-  for (let i = 0; i < 4; i++) {
-    const a = q[i], b = q[(i + 1) % 4], c = q[(i + 2) % 4], z = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    if (Math.abs(z) < S.W * S.H * .0005) return false;
-    if (!sign) sign = Math.sign(z); else if (Math.sign(z) !== sign) return false;
-  }
-  return sign > 0;
-}
-let quadRaf = 0;
-function wireWalls() {
-  document.querySelectorAll('.handle').forEach(h => {
-    const i = +h.dataset.c; let on = false;
-    h.addEventListener('pointerdown', e => { e.preventDefault(); on = true; h.setPointerCapture(e.pointerId); });
-    h.addEventListener('pointermove', e => {
-      if (!on) return;
-      const [x, y] = toImg(e), q = S.quad.map(p => p.slice());
-      q[i] = [Math.min(S.W, Math.max(0, x)), Math.min(S.H, Math.max(0, y))];
-      if (!isConvex(q)) return;
-      S.quad = q; placeQuad();
-      if (!quadRaf) quadRaf = requestAnimationFrame(() => { quadRaf = 0; applyWallClip(); pushMask(); render(); });
-    });
-    const end = () => { if (!on) return; on = false; S.walls[S.wallIdx] && (S.walls[S.wallIdx].quad = S.quad.map(p => p.slice())); applyWallClip(); relight(); };
-    h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
-  });
-  $('wallPicks').onclick = e => { const b = e.target.closest('[data-w]'); if (b) pickWall(+b.dataset.w); };
-  $('wallH').oninput = e => { S.wallH = +e.target.value; S.walls[S.wallIdx] && (S.walls[S.wallIdx].h = S.wallH); syncLabels(); render(); };
-  $('surf').onclick = e => { const b = e.target.closest('[data-surf]'); if (b) setSurface(b.dataset.surf); };
-}
-
 function setMaskFromBinary(bin) {
   const f = new Float32Array(bin.length); for (let i = 0; i < bin.length; i++) f[i] = bin[i];
   S.mask = blur(f, S.W, S.H, Math.max(1, S.W / 900), 2);
@@ -1417,7 +1157,6 @@ function syncLabels() {
   $('rollVal').textContent = (S.roll * 180 / Math.PI).toFixed(1).replace('.0', '') + '°';
   $('lightVal').textContent = Math.round(S.light * 100) + '%';
   $('veinVal').textContent = Math.round(S.vein * 100) + '%';
-  $('wallHVal').textContent = S.wallH.toFixed(2) + ' m';
 }
 function setTool(t) {
   S.tool = S.tool === t ? 'none' : t;
@@ -1427,7 +1166,7 @@ function setTool(t) {
   $('horizon').classList.toggle('hidden', S.tool !== 'horizon');
   $('brushBar').classList.toggle('hidden', S.tool !== 'brush');
   $('brushRing').classList.add('hidden');
-  canvas.style.cursor = { corners: 'grab', compare: 'ew-resize', move: 'grab', horizon: 'ns-resize', brush: 'none' }[S.tool] || 'default';
+  canvas.style.cursor = { compare: 'ew-resize', move: 'grab', horizon: 'ns-resize', brush: 'none' }[S.tool] || 'default';
   placeOverlay(); render();
 }
 /* The preview always fills the full width. When the photo is taller than the space, it is cropped
@@ -1443,9 +1182,9 @@ function floorCenterY() {
 }
 function view() {
   const Wc = canvas.clientWidth || 1, Hc = canvas.clientHeight || 1;
-  const s = (isWall() ? Math.min : Math.max)(Wc / S.W, Hc / S.H), dw = S.W * s, dh = S.H * s;   // walls: whole photo, so every corner is reachable
+  const s = Math.max(Wc / S.W, Hc / S.H), dw = S.W * s, dh = S.H * s;
   const offX = (Wc - dw) / 2;
-  const offY = isWall() ? (Hc - dh) / 2 : Math.min(0, Math.max(Hc - dh, Hc * .5 - floorCenterY() * dh));
+  const offY = Math.min(0, Math.max(Hc - dh, Hc * .5 - floorCenterY() * dh));
   return { s, dw, dh, offX, offY, Wc, Hc };
 }
 function applyView() {
@@ -1459,14 +1198,13 @@ function fitCanvas() {
   if (innerWidth <= 860) {
     // phones / small tablets: edge to edge, natural height up to 72% of the screen; controls scroll below
     const w = $('stage').clientWidth || innerWidth;
-    wrap.style.height = Math.round(Math.min(w * S.H / S.W, innerHeight * .72) + (isWall() ? 196 : 0)) + 'px';
+    wrap.style.height = Math.round(Math.min(w * S.H / S.W, innerHeight * .72)) + 'px';
   } else wrap.style.height = '';
   placeOverlay();
 }
 function placeOverlay() {
   if (!S.W) return;
   applyView();
-  placeQuad();
   const v = view();
   $('divider').style.left = (v.offX + S.split * v.dw) + 'px';
   $('horizon').style.top = (v.offY + S.horizon * v.s) + 'px';
@@ -1479,7 +1217,7 @@ canvas.addEventListener('pointerdown', e => {
   if (!S.ready) return;
   canvas.setPointerCapture(e.pointerId);
   const [x, y] = toImg(e);
-  drag = { x, y, p: surfacePoint(x, y), off: S.offset.slice() };
+  drag = { x, y, p: floorPoint(x, y), off: S.offset.slice() };
   if (S.tool === 'move') canvas.style.cursor = 'grabbing';
   onDrag(e);
 });
@@ -1500,20 +1238,19 @@ const endDrag = () => {
 };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 
-const surfacePoint = (x, y) => isWall() ? wallPoint(x, y) : floorPoint(x, y);
 function onDrag(e) {
   const [x, y] = toImg(e);
   if (S.tool === 'compare') { S.split = Math.max(0, Math.min(1, x / S.W)); placeOverlay(); render(); }
   else if (S.tool === 'horizon') { S.horizon = Math.max(-S.H * .5, Math.min(S.H * .95, y)); placeOverlay(); render(); }
-  else if (S.tool === 'move' || S.tool === 'none' || S.tool === 'corners') {
-    const p = surfacePoint(x, y); if (!p || !drag.p) return;
-    const a = (S.angle + (isWall() ? S.turn : 0)) * Math.PI / 180, dx = drag.p[0] - p[0], dz = drag.p[1] - p[1];
+  else if (S.tool === 'move' || S.tool === 'none') {
+    const p = floorPoint(x, y); if (!p || !drag.p) return;
+    const a = S.angle * Math.PI / 180, dx = drag.p[0] - p[0], dz = drag.p[1] - p[1];
     S.offset = [drag.off[0] + Math.cos(a) * dx - Math.sin(a) * dz, drag.off[1] + Math.sin(a) * dx + Math.cos(a) * dz];
     render();
   } else if (S.tool === 'brush') paint(x, y);
 }
 function paint(cx, cy) {
-  const r = +$('brushSize').value * (S.W / 1000), add = S.brush === 'add', { W, H } = S, mask = isWall() ? S.wallBase : S.mask;
+  const r = +$('brushSize').value * (S.W / 1000), add = S.brush === 'add', { W, H, mask } = S;
   // interpolate from last point so fast strokes stay continuous
   const lx = drag.bx ?? cx, ly = drag.by ?? cy, steps = Math.max(1, Math.ceil(Math.hypot(cx - lx, cy - ly) / (r * .3)));
   for (let s = 1; s <= steps; s++) {
@@ -1526,7 +1263,6 @@ function paint(cx, cy) {
     }
   }
   drag.bx = cx; drag.by = cy;
-  if (isWall()) applyWallClip();
   pushMask(); render();
 }
 
@@ -1534,7 +1270,7 @@ function paint(cx, cy) {
 const aiCv = $('aiCv');
 function settingsKey() {
   return JSON.stringify([S.photoId, S.maskVer, S.stone && S.stone.slug, S.size.id || S.size.label, S.pattern, S.finish.id || S.finish.label,
-    S.surface, isWall() && [S.quad, S.wallH, S.turn], S.angle, S.offset.map(v => +v.toFixed(3)), Math.round(S.horizon), +S.roll.toFixed(3), S.vein, S.light, S.seam]);
+    S.angle, S.offset.map(v => +v.toFixed(3)), Math.round(S.horizon), +S.roll.toFixed(3), S.vein, S.light, S.seam]);
 }
 function aiActive() { return !!(S.ai && S.ai.key === settingsKey()); }
 function apiReady() { return CFG.renderApi && !CFG.renderApi.includes('YOUR-SUBDOMAIN'); }
@@ -1595,17 +1331,17 @@ const RENDER_STEPS = ['Laying your slab at true scale…', 'Matching the light i
 async function doRender() {
   if (S.rendering || !S.ready || !S.stone || !S.tex.has(S.stone.slug)) return;
   if (!apiReady()) { toast('Photoreal rendering isn’t switched on yet.'); return; }
-  let area = 0; for (let i = 0; i < S.mask.length; i += 7) area += S.mask[i] > .5; if (area < S.mask.length / 7 * .02) { toast(`Paint the ${S.surface} first with Refine.`); setTool('brush'); return; }
+  let area = 0; for (let i = 0; i < S.mask.length; i += 7) area += S.mask[i] > .5; if (area < S.mask.length / 7 * .02) { toast('Paint the floor first with Refine.'); setTool('brush'); return; }
   const key = settingsKey();
   S.rendering = true; syncAI(false);
   let step = 0, pct = 4;
-  hud(true, 'Rendering your room', RENDER_STEPS[0], pct);   // shared by floor and wall
+  hud(true, 'Rendering your room', RENDER_STEPS[0], pct);
   const timer = setInterval(() => { pct = Math.min(92, pct + (92 - pct) * .09); step = Math.min(RENDER_STEPS.length - 1, Math.floor(pct / 24)); hud(true, null, RENDER_STEPS[step], pct); }, 600);
   try {
     const body = {
       room: jpegOf(S.photoCanvas, S.W, S.H, CFG.renderMaxSide),
       composite: previewJpeg(),
-      surface: S.surface, stone: S.stone.name, size: S.size.label, pattern: PATTERNS[S.pattern].label, finish: S.finish.label,
+      stone: S.stone.name, size: S.size.label, pattern: PATTERNS[S.pattern].label, finish: S.finish.label,
     };
     const res = await fetch(CFG.renderApi.replace(/\/$/, '') + '/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
@@ -1638,7 +1374,7 @@ async function finalImage() {
   x.fillStyle = '#f5efe6'; x.font = `400 ${fs * 1.15}px "Playfair Display", Georgia, serif`;
   x.letterSpacing = (fs * .4) + 'px'; x.fillText('VELURA', pad, S.H - pad - fs * 1.3);
   x.letterSpacing = '1px'; x.fillStyle = '#c9a96e'; x.font = `300 ${fs * .8}px "DM Sans", sans-serif`;
-  x.fillText(`${S.stone ? S.stone.name : ''} · ${isWall() ? 'Wall · ' : ''}${S.size.label} · ${S.finish.label}`, pad, S.H - pad);
+  x.fillText(`${S.stone ? S.stone.name : ''} · ${S.size.label} · ${S.finish.label}`, pad, S.H - pad);
   render();
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
@@ -1651,7 +1387,7 @@ async function share() {
   const b = await finalImage();
   const file = new File([b], `velura-${S.stone ? S.stone.slug : 'room'}.jpg`, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Velura', text: `${S.stone ? S.stone.name : 'Natural stone'} on my ${S.surface} — visualised with Velura` }); } catch (e) { }
+    try { await navigator.share({ files: [file], title: 'Velura', text: `${S.stone ? S.stone.name : 'Natural stone'} on my floor — visualised with Velura` }); } catch (e) { }
   } else { save(); toast('Saved — share it from your downloads.'); }
 }
 
@@ -1703,7 +1439,7 @@ function wireShortlist() {
   $('quoteBtn').onclick = async () => {
     if (!S.stone) return;
     let preview = ''; try { preview = await previewSmall(); } catch (e) { }
-    V.quote({ stone: S.stone, use: isWall() ? 'Wall' : 'Floor', size: S.size.label, finish: S.finish.label, pattern: PATTERNS[S.pattern].label, preview, source: 'visualizer' });
+    V.quote({ stone: S.stone, size: S.size.label, finish: S.finish.label, pattern: PATTERNS[S.pattern].label, preview, source: 'visualizer' });
   };
   $('cmp').onclick = e => { const b = e.target.closest('button[data-slug]'); if (b) selectStone(S.catalog.find(s => s.slug === b.dataset.slug), { scroll: true }); };
   addEventListener('keydown', e => {
@@ -1722,21 +1458,16 @@ async function loadSamples() {
     $('samples').classList.remove('hidden');
   } catch (e) { }
 }
-function syncLayoutChips() {
-  chips($('sizes'), SIZES, it => it === S.size, it => S.size = it);
-  chips($('patterns'), PATTERNS, it => it.id === S.pattern, it => S.pattern = it.id);
-  chips($('finishes'), FINISHES, it => it === S.finish, it => S.finish = it);
-  chips($('joints'), [{ label: 'Seamless', v: true }, { label: 'Visible', v: false }], it => it.v === S.seam, it => S.seam = it.v);
-  chips($('turns'), [{ label: 'As quarried', v: 0 }, { label: 'Turned 90°', v: 90 }], it => it.v === S.turn, it => S.turn = it.v);
-}
 function boot() {
   if (!initGL()) {
     document.querySelector('#drop .big').textContent = 'This browser can’t run Velura';
     document.querySelector('#drop .small').textContent = 'Please open this page in a recent Chrome, Safari or Edge.';
     $('file').disabled = true; return;
   }
-  syncLayoutChips();
-  wireWalls();
+  chips($('sizes'), SIZES, it => it === S.size, it => S.size = it);
+  chips($('patterns'), PATTERNS, it => it.id === S.pattern, it => S.pattern = it.id);
+  chips($('finishes'), FINISHES, it => it === S.finish, it => S.finish = it);
+  chips($('joints'), [{ label: 'Seamless', v: true }, { label: 'Visible', v: false }], it => it.v === S.seam, it => S.seam = it.v);
   syncLabels();
 
   $('file').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadPhoto(f); e.target.value = ''; });
@@ -1780,12 +1511,12 @@ function boot() {
 
 // test hooks (used for automated checks)
 window.__velura = {
-  S, CFG, render, draw, loadPhoto, autoAlign, setTool, finalImage, doRender, aiActive, setSurface, wallGeom, pickWall,
+  S, CFG, render, draw, loadPhoto, autoAlign, setTool, finalImage, doRender, aiActive,
   async setMask(url) {
     const img = await loadImage(url), c = document.createElement('canvas'); c.width = S.W; c.height = S.H;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0, S.W, S.H); const d = x.getImageData(0, 0, S.W, S.H).data;
     const bin = new Uint8Array(S.W * S.H); for (let i = 0; i < bin.length; i++) bin[i] = d[i * 4] > 127 ? 1 : 0;
-    setMaskFromBinary(bin); S.floorMask = S.mask; autoAlign(); findWalls(); pushMask(); prepLight(); prepDist(); render();
+    setMaskFromBinary(bin); autoAlign(); pushMask(); prepLight(); prepDist(); render();
   },
 };
 boot();
