@@ -332,6 +332,12 @@ header{height:var(--hh)}
 #panel.wall .wallOnly{display:block}
 #panel.wall .floorOnly{display:none}
 @media (max-width:860px){#wallBar{bottom:70px;max-width:calc(100% - 16px)}#wallBar .hint{display:none}#surf{left:8px;top:8px}#surf button{padding:0 12px;height:30px}.tagL{top:54px}}
+#surf button{display:flex;align-items:center;gap:8px;padding-left:8px!important}
+#surf button i{width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.1) center/cover;border:1px solid rgba(255,255,255,.28)}
+#surfActs{display:flex;gap:8px;margin-top:8px}
+#surfActs button{flex:1;height:36px;border:1px solid var(--line);border-radius:2px;font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim)}
+#surfActs button:hover{border-color:var(--gold);color:var(--gold)}
+#surfActs button:disabled{opacity:.35;cursor:default}
 </style>
 <script src="velura.js"></script>
 </head>
@@ -371,7 +377,7 @@ header{height:var(--hh)}
 <section id="studio" class="hidden">
   <div id="stage">
     <div id="cmp" class="hidden"></div>
-    <div id="surf" role="group" aria-label="Surface"><button class="on" data-surf="floor">Floor</button><button data-surf="wall">Wall</button></div>
+    <div id="surf" role="group" aria-label="Surface"><button class="on" data-surf="floor"><i></i><span>Floor</span></button><button data-surf="wall"><i></i><span>Wall</span></button></div>
     <div id="canvasWrap">
       <canvas id="gl"></canvas>
       <canvas id="aiCv" class="hidden"></canvas>
@@ -419,6 +425,7 @@ header{height:var(--hh)}
           <button id="slBtn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 13.5S2 10 2 6a3 3 0 0 1 6-1 3 3 0 0 1 6 1c0 4-6 7.5-6 7.5z"/></svg><span>Shortlist</span></button>
           <button id="quoteBtn" class="hidden"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 8h5M5.5 10.5h3.5"/></svg>Request a quote</button>
         </div>
+        <div id="surfActs"><button id="btnHide" type="button"></button><button id="btnCopy" type="button"></button></div>
         <button id="specToggle" type="button" aria-expanded="false" aria-controls="specPanel"><span>Stone details &amp; specifications</span><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg></button>
         <div id="specPanel" role="region" aria-label="Stone details and specifications"><div class="specin" id="specIn"></div></div></div>
     </div>
@@ -505,7 +512,7 @@ const S = {
   size: SIZES[1], pattern: 0, finish: FINISHES[0], angle: 0, offset: [0, 0],
   horizon: 0, roll: 0, light: .85, vein: 1, tool: 'none', split: .5, brush: 'add',
   floorMean: .5, exposure: 1, family: 'all', query: '', ready: false, maskVer: 0, photoId: 0, ai: null, rendering: false, mix: 1, prevTex: null, list: [], seam: true,
-  surface: 'floor', saved: {}, floorMask: null, wallBase: null, quad: null, walls: [], wallIdx: 0, wallH: 2.9, turn: 0, detecting: false,
+  surface: 'floor', saved: {}, hidden: {}, wallMask: null, floorMask: null, wallBase: null, quad: null, walls: [], wallIdx: 0, wallH: 2.9, turn: 0, detecting: false,
 };
 
 /* ── utilities ───────────────────────────────────────────── */
@@ -589,7 +596,7 @@ uniform vec2 uRes, uTile, uSlab, uOffset;
 uniform float uF, uTheta, uRoll, uCamH, uAngle, uGloss, uLight, uExposure, uSplit, uJoint, uHasStone, uMix, uHasPrev, uSeam;
 uniform int uPattern;
 uniform mat3 uHom;
-uniform float uWall, uWallW;
+uniform float uWall, uWallW, uOver;
 
 float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 vec3 toLin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -607,7 +614,7 @@ vec3 finishStone(vec3 stone, vec3 meanLin){
 void main(){
   vec4 orig = texture(uOrig, vUv);
   float m = texture(uMask, vUv).r;
-  if (vUv.x < uSplit || m < .003 || uHasStone < .5) { o = orig; return; }
+  if (vUv.x < uSplit || m < .003 || uHasStone < .5) { if (uOver > .5) discard; o = orig; return; }
 
   vec2 px = vUv*uRes, c = px - .5*uRes;
   float cr = cos(uRoll), sr = sin(uRoll);
@@ -683,7 +690,7 @@ void main(){
     res = mix(old, res, k) + vec3(1., .88, .66)*glint*.12;
   }
 
-  o = vec4(mix(orig.rgb, res, m*vis), 1.);
+  o = uOver > .5 ? vec4(res, m*vis) : vec4(mix(orig.rgb, res, m*vis), 1.);
 }`;
 
 function initGL() {
@@ -697,7 +704,7 @@ function initGL() {
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  for (const n of ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uRes', 'uTile', 'uSlab', 'uOffset', 'uF', 'uTheta', 'uRoll', 'uCamH', 'uAngle', 'uGloss', 'uLight', 'uExposure', 'uSplit', 'uJoint', 'uHasStone', 'uPattern', 'uPrev', 'uMix', 'uHasPrev', 'uSeam', 'uHom', 'uWall', 'uWallW'])
+  for (const n of ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uRes', 'uTile', 'uSlab', 'uOffset', 'uF', 'uTheta', 'uRoll', 'uCamH', 'uAngle', 'uGloss', 'uLight', 'uExposure', 'uSplit', 'uJoint', 'uHasStone', 'uPattern', 'uPrev', 'uMix', 'uHasPrev', 'uSeam', 'uHom', 'uWall', 'uWallW', 'uOver'])
     U[n] = gl.getUniformLocation(prog, n);
   ['uOrig', 'uMask', 'uIllum', 'uDist', 'uRefl', 'uStone', 'uPrev'].forEach((n, i) => gl.uniform1i(U[n], i));
   aniso = gl.getExtension('EXT_texture_filter_anisotropic');
@@ -745,39 +752,68 @@ function floorPoint(x, y, horizon) {
 
 let raf = 0;
 function render() { if (!raf) raf = requestAnimationFrame(draw); }
+/* Floor and wall are two independent layers, each with its own stone, layout, mask and light.
+   The one being edited lives in S; the other is a snapshot in S.saved. */
+const SURFACES = ['floor', 'wall'];
+const otherSurface = () => S.surface === 'floor' ? 'wall' : 'floor';
+const KEEP = ['stone', 'finish', 'size', 'pattern', 'seam', 'angle', 'offset', 'vein', 'light', 'exposure'];
+const snapshot = () => Object.fromEntries(KEEP.map(k => [k, k === 'offset' ? S.offset.slice() : S[k]]));
+function layerCfg(name) {
+  const c = name === S.surface ? S : S.saved[name];
+  return c && c.stone && !S.hidden[name] && S.tex.has(c.stone.slug) ? c : null;
+}
+const maskOf = name => name === S.surface ? S.mask : name === 'floor' ? S.floorMask : S.wallMask;
+const appliedSurfaces = () => SURFACES.filter(n => layerCfg(n) && maskOf(n) && maskOf(n).some((v, i) => i % 7 === 0 && v > .5));
+function layerTex(name = S.surface) {
+  T.layers = T.layers || {};
+  return T.layers[name] = T.layers[name] || { mask: makeTex(1), illum: makeTex(2), dist: makeTex(3, gl.NEAREST) };
+}
+
 function draw() {
   raf = 0;
   if (!S.ready) return;
   const { f, theta } = cam();
-  const st = S.stone && S.tex.get(S.stone.slug);
   gl.viewport(0, 0, S.W, S.H);
   gl.uniform2f(U.uRes, S.W, S.H);
   gl.uniform1f(U.uF, f); gl.uniform1f(U.uTheta, theta); gl.uniform1f(U.uRoll, S.roll);
   gl.uniform1f(U.uCamH, CFG.camHeight);
-  gl.uniform1f(U.uAngle, (S.angle + (isWall() ? S.turn : 0)) * Math.PI / 180);
-  gl.uniform1f(U.uWall, isWall() ? 1 : 0);
-  if (isWall()) { const w = wallGeom(); gl.uniformMatrix3fv(U.uHom, false, w.gl); gl.uniform1f(U.uWallW, w.w); }
-  gl.uniform2f(U.uOffset, S.offset[0], S.offset[1]);
-  gl.uniform1i(U.uPattern, S.pattern);
-  gl.uniform1f(U.uGloss, S.finish.gloss);
-  gl.uniform1f(U.uLight, S.light);
-  gl.uniform1f(U.uExposure, S.exposure);
   gl.uniform1f(U.uJoint, CFG.joint);
   const aiOn = aiActive();
   gl.uniform1f(U.uSplit, S.tool === 'compare' ? (aiOn ? 2 : S.split) : -1);
   syncAI(aiOn);
+  const layers = SURFACES.filter(n => layerCfg(n) && T.layers && T.layers[n]);
+  gl.disable(gl.BLEND);
+  if (!layers.length) drawLayer(S.surface, S, false);
+  layers.forEach((n, i) => {
+    if (i) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }
+    drawLayer(n, layerCfg(n), i > 0);
+  });
+}
+function drawLayer(name, c, over) {
+  const active = name === S.surface, wall = name === 'wall', t = layerTex(name);
+  const st = !S.hidden[name] && c.stone && S.tex.get(c.stone.slug);
+  [t.mask, t.illum, t.dist].forEach((tex, i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, tex); });
+  gl.uniform1f(U.uOver, over ? 1 : 0);
+  gl.uniform1f(U.uAngle, (c.angle + (wall ? S.turn : 0)) * Math.PI / 180);
+  gl.uniform1f(U.uWall, wall ? 1 : 0);
+  if (wall && S.quad) { const w = wallGeom(); gl.uniformMatrix3fv(U.uHom, false, w.gl); gl.uniform1f(U.uWallW, w.w); }
+  gl.uniform2f(U.uOffset, c.offset[0], c.offset[1]);
+  gl.uniform1i(U.uPattern, c.pattern);
+  gl.uniform1f(U.uGloss, c.finish.gloss);
+  gl.uniform1f(U.uLight, c.light);
+  gl.uniform1f(U.uExposure, c.exposure);
   gl.uniform1f(U.uHasStone, st ? 1 : 0);
   if (st) {
-    const slabW = CFG.slabWidth * S.vein, slabH = slabW * st.h / st.w;
+    const slabW = CFG.slabWidth * c.vein, slabH = slabW * st.h / st.w;
     gl.uniform2f(U.uSlab, slabW, slabH);
-    const tw = S.size.w || slabW, tl = S.size.l || slabH;
-    gl.uniform2f(U.uTile, tw, tl);
+    gl.uniform2f(U.uTile, c.size.w || slabW, c.size.l || slabH);
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, st.tex);
   }
-  gl.uniform1f(U.uMix, S.mix);
-  gl.uniform1f(U.uSeam, S.seam ? 1 : 0);
-  gl.uniform1f(U.uHasPrev, S.prevTex ? 1 : 0);
-  if (S.prevTex) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, S.prevTex.tex); }
+  const prev = active ? S.prevTex : null;
+  gl.uniform1f(U.uMix, active ? S.mix : 1);
+  gl.uniform1f(U.uSeam, c.seam ? 1 : 0);
+  gl.uniform1f(U.uHasPrev, prev ? 1 : 0);
+  if (prev) { gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, prev.tex); }
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
@@ -805,8 +841,8 @@ async function loadPhoto(blobOrUrl) {
   canvas.width = S.W; canvas.height = S.H;
   $('intro').classList.add('hidden'); $('studio').classList.remove('hidden'); $('acts').classList.remove('hidden');
   fitCanvas();
-  T.orig = T.orig || makeTex(0); T.mask = T.mask || makeTex(1); T.illum = T.illum || makeTex(2);
-  T.dist = T.dist || makeTex(3, gl.NEAREST); T.refl = T.refl || makeTex(4);
+  T.orig = T.orig || makeTex(0); T.refl = T.refl || makeTex(4);
+  gl.activeTexture(gl.TEXTURE0);
   upload(0, T.orig, S.W, S.H, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(S.rgba.buffer));
   prepLight(); pushMask(); prepDist();
   S.ready = true; render();
@@ -856,7 +892,7 @@ function prepLight() {
     let L = Math.pow(bl[i] / (mean + 1e-6), .8);
     out[i] = Math.max(0, Math.min(255, L * 127.5));
   }
-  upload(2, T.illum, W, H, gl.R8, gl.RED, gl.UNSIGNED_BYTE, out);
+  upload(2, layerTex().illum, W, H, gl.R8, gl.RED, gl.UNSIGNED_BYTE, out);
   // stone brightness follows how bright the photo is overall (gently)
   const sceneMean = Math.pow(sum / n, 1 / 2.2);
   S.exposure = Math.min(1.1, Math.max(.55, Math.pow(sceneMean / .42, .7)));
@@ -883,13 +919,13 @@ function prepDist() {
       if (mask[i] < .5) { last = y; d[i] = 0; } else d[i] = y - last;
     }
   }
-  upload(3, T.dist, W, H, gl.R32F, gl.RED, gl.FLOAT, d);
+  upload(3, layerTex().dist, W, H, gl.R32F, gl.RED, gl.FLOAT, d);
 }
 function pushMask() {
   S.maskVer++;
   const n = S.W * S.H, m = new Uint8Array(n);
   for (let i = 0; i < n; i++) m[i] = S.mask[i] * 255;
-  upload(1, T.mask, S.W, S.H, gl.R8, gl.RED, gl.UNSIGNED_BYTE, m);
+  upload(1, layerTex().mask, S.W, S.H, gl.R8, gl.RED, gl.UNSIGNED_BYTE, m);
 }
 
 /* ── floor detection (on device) ─────────────────────────── */
@@ -1178,28 +1214,62 @@ function applyWallClip() {
 }
 function relight() { pushMask(); prepLight(); prepDist(); render(); }
 
-const KEEP = ['offset', 'angle', 'seam', 'size', 'pattern'];
 function resetSurfaces() {
-  S.surface = 'floor'; S.saved = {}; S.floorMask = S.wallBase = S.quad = null; S.needTap = false; S.walls = []; S.wallIdx = 0; S.turn = 0; S.wallH = 2.9;
+  if (S.surface === 'wall' && S.saved.floor) Object.assign(S, S.saved.floor);
+  S.surface = 'floor'; S.saved = {}; S.hidden = {}; S.floorMask = S.wallMask = S.wallBase = S.quad = null; S.needTap = false; S.walls = []; S.wallIdx = 0; S.turn = 0; S.wallH = 2.9;
   S.tool = 'none'; setTool('none'); syncSurfaceUI();
 }
 function setSurface(name) {
   if (name === S.surface || !S.ready || S.detecting) return;
   cancelAnimationFrame(revealRaf); S.mix = 1; S.prevTex = null;
-  S.saved[S.surface] = Object.fromEntries(KEEP.map(k => [k, S[k]]));
-  if (!isWall()) S.floorMask = S.mask;
+  if (S.stone) selSeq++;                                   // a stone still loading belongs to the surface we are leaving
+  S.saved[S.surface] = snapshot();
+  if (isWall()) S.wallMask = S.mask; else S.floorMask = S.mask;
   S.surface = name;
-  const next = S.saved[name] || { offset: [0, 0], angle: name === 'wall' ? 0 : S.angle, seam: true, size: S.size, pattern: S.pattern };
-  Object.assign(S, next); $('angle').value = S.angle;
-  if (isWall()) { if (!S.quad) findWalls(); applyWallClip(); }
-  else S.mask = S.floorMask || new Float32Array(S.W * S.H);
-  syncSurfaceUI(); syncLayoutChips(); syncLabels();
+  const first = !S.saved[name], from = S.saved[otherSurface()];
+  Object.assign(S, S.saved[name] || { ...from, offset: [0, 0], angle: isWall() ? 0 : from.angle, seam: true });
+  if (isWall() && !S.quad) findWalls();
+  const mask = isWall() ? S.wallMask : S.floorMask;
+  if (mask) S.mask = mask;                                 // its textures are still on the GPU
+  else if (isWall()) applyWallClip();
+  else S.mask = new Float32Array(S.W * S.H);
+  syncSurfaceUI(); syncControls();
   S.tool = 'none'; setTool(isWall() ? 'corners' : 'none');
-  relight(); fitCanvas();
-  if (isWall()) toast(S.needTap ? 'Tap your wall to select it.' : 'Wrong area? Tap the wall you want.', 4200);
-  if (S.stone) reveal(null);
+  if (!mask) relight();
+  fitCanvas(); showStone(); render();
+  if (first && isWall()) toast(S.needTap ? 'Tap your wall to select it.' : 'Now pick a stone for the wall. Your floor keeps its own.', 4600);
+  if (first && S.stone) reveal(null);
 }
-function syncSurfButtons() { document.querySelectorAll('[data-surf]').forEach(b => { b.disabled = S.detecting; b.classList.toggle('on', b.dataset.surf === S.surface); }); }
+function syncControls() {
+  $('angle').value = S.angle; $('vein').value = Math.round(S.vein * 100); $('light').value = Math.round(S.light * 100);
+  syncLayoutChips(); syncLabels();
+}
+function showStone() {
+  const st = S.stone; if (!st) return;
+  showFeature(st);
+  document.querySelectorAll('.slab').forEach(b => b.classList.toggle('on', b.dataset.slug === st.slug));
+  const btn = document.querySelector(`.slab[data-slug="${st.slug}"]`); if (btn) centerSlab(btn, true);
+  updateCount();
+}
+function syncSurfButtons() {
+  document.querySelectorAll('[data-surf]').forEach(b => {
+    const n = b.dataset.surf, c = n === S.surface ? S : S.saved[n];
+    b.disabled = S.detecting; b.classList.toggle('on', n === S.surface);
+    b.querySelector('i').style.backgroundImage = c && c.stone && !S.hidden[n] ? `url('${c.stone.thumb}')` : '';
+  });
+  const hide = $('btnHide'), copy = $('btnCopy'), here = S.surface, there = otherSurface();
+  hide.textContent = S.hidden[here] ? `Show on ${here}` : `Remove from ${here}`;
+  copy.textContent = `Same stone on ${there}`;
+  hide.disabled = copy.disabled = !S.stone || S.detecting || !S.ready;
+}
+function toggleSurface() { S.hidden[S.surface] = !S.hidden[S.surface]; syncSurfButtons(); render(); }
+function copyStone() {
+  if (!S.stone) return;
+  const there = otherSurface();
+  S.hidden[there] = false;
+  if (S.saved[there]) { Object.assign(S.saved[there], { stone: S.stone, finish: S.finish }); syncSurfButtons(); render(); toast(`${S.stone.name} is now on the ${there} too.`); }
+  else setSurface(there);                                  // first visit starts from this stone anyway
+}
 function syncSurfaceUI() {
   const w = isWall();
   syncSurfButtons();
@@ -1244,6 +1314,7 @@ function wireWalls() {
   });
   $('wallPicks').onclick = e => { const b = e.target.closest('[data-w]'); if (b) pickWall(+b.dataset.w); };
   $('wallH').oninput = e => { S.wallH = +e.target.value; S.walls[S.wallIdx] && (S.walls[S.wallIdx].h = S.wallH); syncLabels(); render(); };
+  $('btnHide').onclick = toggleSurface; $('btnCopy').onclick = copyStone;
   $('surf').onclick = e => { const b = e.target.closest('[data-surf]'); if (b) setSurface(b.dataset.surf); };
 }
 
@@ -1431,7 +1502,7 @@ let selSeq = 0;
 async function selectStone(s, opt = {}) {
   if (!s) return;
   const seq = ++selSeq, prev = S.stone && S.tex.get(S.stone.slug);
-  if (S.stone && S.stone.slug === s.slug) return;
+  if (S.stone && S.stone.slug === s.slug) { if (S.hidden[S.surface]) toggleSurface(); return; }
   showFeature(s);
   document.querySelectorAll('.slab').forEach(b => b.classList.toggle('on', b.dataset.slug === s.slug));
   const btn = document.querySelector(`.slab[data-slug="${s.slug}"]`);
@@ -1443,7 +1514,7 @@ async function selectStone(s, opt = {}) {
     btn && btn.classList.remove('loading');
   }
   if (seq !== selSeq) return;                 // a newer pick won
-  S.stone = s; updateCount();
+  S.stone = s; S.hidden[S.surface] = false; updateCount(); syncSurfButtons();
   if (prev && S.ready && S.mix >= 1) reveal(prev); else render();
   syncAI(aiActive());
 }
@@ -1529,7 +1600,7 @@ function setTool(t) {
    (never stretched) and the crop is centred on the floor so the stone stays in view. */
 let _fc = { key: '', y: .72 };
 function floorCenterY() {
-  const key = S.photoId + ':' + S.maskVer;
+  const key = S.photoId + ':' + S.maskVer + S.surface;
   if (_fc.key === key) return _fc.y;
   let sum = 0, n = 0;
   if (S.mask && S.W) for (let y = 0; y < S.H; y += 8) for (let x = 0; x < S.W; x += 16) { const m = S.mask[y * S.W + x]; if (m > .5) { sum += y; n++; } }
@@ -1629,9 +1700,11 @@ function paint(cx, cy) {
 /* ── photoreal render (AI) ────────────────────────────────── */
 const aiCv = $('aiCv');
 function settingsKey() {
-  return JSON.stringify([S.photoId, S.maskVer, S.stone && S.stone.slug, S.size.id || S.size.label, S.pattern, S.finish.id || S.finish.label,
-    S.surface, isWall() && [S.quad, S.wallH, S.turn], S.angle, S.offset.map(v => +v.toFixed(3)), Math.round(S.horizon), +S.roll.toFixed(3), S.vein, S.light, S.seam]);
+  // the same whichever surface is being edited, so a finished render survives switching
+  const layer = n => { const c = layerCfg(n); return c && [c.stone.slug, c.size.id || c.size.label, c.pattern, c.finish.id || c.finish.label, c.seam, c.angle, c.offset.map(v => +v.toFixed(3)), c.vein, c.light]; };
+  return JSON.stringify([S.photoId, S.maskVer, layer('floor'), layer('wall'), S.quad, S.wallH, S.turn, Math.round(S.horizon), +S.roll.toFixed(3)]);
 }
+const describe = n => { const c = layerCfg(n); return { stone: c.stone.name, size: c.size.label, pattern: PATTERNS[c.pattern].label, finish: c.finish.label }; };
 function aiActive() { return !!(S.ai && S.ai.key === settingsKey()); }
 function apiReady() { return CFG.renderApi && !CFG.renderApi.includes('YOUR-SUBDOMAIN'); }
 function syncAI(aiOn) {
@@ -1674,7 +1747,7 @@ function blendAI(img) {
   }
   x.drawImage(S.photoCanvas, 0, 0);
   const n = W * H, bin = new Float32Array(n);
-  for (let i = 0; i < n; i++) bin[i] = S.mask[i] > .5 ? 1 : 0;
+  for (const name of appliedSurfaces()) { const m = maskOf(name); for (let i = 0; i < n; i++) if (m[i] > .5) bin[i] = 1; }
   const r = Math.max(2, W * .006);
   const grown = blur(bin, W, H, r, 2);
   for (let i = 0; i < n; i++) grown[i] = grown[i] > .12 ? 1 : 0;   // dilate ≈ r
@@ -1691,7 +1764,9 @@ const RENDER_STEPS = ['Laying your slab at true scale…', 'Matching the light i
 async function doRender() {
   if (S.rendering || !S.ready || !S.stone || !S.tex.has(S.stone.slug)) return;
   if (!apiReady()) { toast('Photoreal rendering isn’t switched on yet.'); return; }
-  let area = 0; for (let i = 0; i < S.mask.length; i += 7) area += S.mask[i] > .5; if (area < S.mask.length / 7 * .02) { toast(`Paint the ${S.surface} first with Refine.`); setTool('brush'); return; }
+  const on = appliedSurfaces();
+  let area = 0; for (const name of on) { const m = maskOf(name); for (let i = 0; i < m.length; i += 7) area += m[i] > .5; }
+  if (area < S.mask.length / 7 * .02) { toast(`Paint the ${S.surface} first with Refine.`); setTool('brush'); return; }
   const key = settingsKey();
   S.rendering = true; syncAI(false);
   let step = 0, pct = 4;
@@ -1701,7 +1776,7 @@ async function doRender() {
     const body = {
       room: jpegOf(S.photoCanvas, S.W, S.H, CFG.renderMaxSide),
       composite: previewJpeg(),
-      surface: S.surface, stone: S.stone.name, size: S.size.label, pattern: PATTERNS[S.pattern].label, finish: S.finish.label,
+      ...(on.length > 1 ? { surface: 'both', floor: describe('floor'), wall: describe('wall') } : { surface: on[0], ...describe(on[0]) }),
     };
     const res = await fetch(CFG.renderApi.replace(/\/$/, '') + '/render', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
@@ -1734,7 +1809,8 @@ async function finalImage() {
   x.fillStyle = '#f5efe6'; x.font = `400 ${fs * 1.15}px "Playfair Display", Georgia, serif`;
   x.letterSpacing = (fs * .4) + 'px'; x.fillText('VELURA', pad, S.H - pad - fs * 1.3);
   x.letterSpacing = '1px'; x.fillStyle = '#c9a96e'; x.font = `300 ${fs * .8}px "DM Sans", sans-serif`;
-  x.fillText(`${S.stone ? S.stone.name : ''} · ${isWall() ? 'Wall · ' : ''}${S.size.label} · ${S.finish.label}`, pad, S.H - pad);
+  const on = appliedSurfaces(), cap = n => n[0].toUpperCase() + n.slice(1);
+  x.fillText(on.length > 1 ? on.map(n => `${cap(n)}: ${layerCfg(n).stone.name}`).join('   ·   ') : on.length ? `${layerCfg(on[0]).stone.name} · ${on[0] === 'wall' ? 'Wall · ' : ''}${layerCfg(on[0]).size.label} · ${layerCfg(on[0]).finish.label}` : '', pad, S.H - pad);
   render();
   return new Promise(r => c.toBlob(r, 'image/jpeg', .92));
 }
@@ -1747,7 +1823,7 @@ async function share() {
   const b = await finalImage();
   const file = new File([b], `velura-${S.stone ? S.stone.slug : 'room'}.jpg`, { type: 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Velura', text: `${S.stone ? S.stone.name : 'Natural stone'} on my ${S.surface} — visualised with Velura` }); } catch (e) { }
+    try { await navigator.share({ files: [file], title: 'Velura', text: `${S.stone ? S.stone.name : 'Natural stone'} on my ${appliedSurfaces().join(' and ') || S.surface} — visualised with Velura` }); } catch (e) { }
   } else { save(); toast('Saved — share it from your downloads.'); }
 }
 
@@ -1799,7 +1875,8 @@ function wireShortlist() {
   $('quoteBtn').onclick = async () => {
     if (!S.stone) return;
     let preview = ''; try { preview = await previewSmall(); } catch (e) { }
-    V.quote({ stone: S.stone, use: isWall() ? 'Wall' : 'Floor', size: S.size.label, finish: S.finish.label, pattern: PATTERNS[S.pattern].label, preview, source: 'visualizer' });
+    const also = appliedSurfaces().includes(otherSurface()) ? ` (${S.surface}) + ${otherSurface()}: ${layerCfg(otherSurface()).stone.name}` : '';
+    V.quote({ stone: S.stone, use: isWall() ? 'Wall' : 'Floor', size: S.size.label + also, finish: S.finish.label, pattern: PATTERNS[S.pattern].label, preview, source: 'visualizer' });
   };
   $('cmp').onclick = e => { const b = e.target.closest('button[data-slug]'); if (b) selectStone(S.catalog.find(s => s.slug === b.dataset.slug), { scroll: true }); };
   addEventListener('keydown', e => {
@@ -1876,7 +1953,7 @@ function boot() {
 
 // test hooks (used for automated checks)
 window.__velura = {
-  S, CFG, render, draw, loadPhoto, autoAlign, setTool, finalImage, doRender, aiActive, setSurface, wallGeom, pickWall, tapWall,
+  S, CFG, render, draw, loadPhoto, autoAlign, setTool, finalImage, doRender, aiActive, setSurface, wallGeom, pickWall, tapWall, appliedSurfaces, selectStone, toggleSurface, copyStone,
   async setMask(url) {
     const img = await loadImage(url), c = document.createElement('canvas'); c.width = S.W; c.height = S.H;
     const x = c.getContext('2d'); x.drawImage(img, 0, 0, S.W, S.H); const d = x.getImageData(0, 0, S.W, S.H).data;

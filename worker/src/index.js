@@ -3,6 +3,7 @@
  *
  * POST /render
  *   { room: <jpeg data URI>, composite: <jpeg data URI>, surface: 'floor'|'wall', stone, size, pattern, finish }
+ *   or surface: 'both' with floor: {stone, size, pattern, finish} and wall: {…}
  *   → { image: <url>, model, remaining }
  *
  * The browser lays the real slab on the floor or a wall (true scale + perspective) and sends
@@ -28,6 +29,21 @@ const FINISH_TEXT = {
   Honed: 'a honed, satin finish: a soft broad sheen where light falls, no sharp reflections',
   Leather: 'a leathered, matte finish with a very fine tactile texture and no reflections',
 };
+
+function bothPrompt(floor, wall) {
+  const d = c => `${c.stone || 'natural marble'}, ${c.size} ${c.pattern} layout`;
+  const f = c => FINISH_TEXT[c.finish] || FINISH_TEXT.Polished;
+  return [
+    'You are given two photos of the same room.',
+    'Image 1 is the original, untouched photo.',
+    `Image 2 is the same photo with two natural stone surfaces digitally applied: a new floor (${d(floor)}) and cladding on one wall (${d(wall)}).`,
+    'Produce a single photorealistic photograph of this room with both, as if they had really been installed and photographed with the same camera.',
+    'STONE — keep each surface exactly as in image 2: colour, veining and its positions, tile layout, joint lines, scale and perspective. The floor and the wall may be different stones: never blend them or copy one onto the other. Apply stone only where image 2 shows it.',
+    'ROOM — keep everything else exactly as in image 1: ceiling, other walls, furniture, rugs, objects, plants, windows, doors, people and the view outside. Do not add, remove, move or restyle anything. Same framing, crop and aspect ratio.',
+    `REALISM — match the room\'s light direction, brightness and colour temperature; soft contact shadows on the floor; keep shadows cast on the wall; a clean junction where wall meets floor. The floor has ${f(floor)}. The wall has ${f(wall)}.`,
+    'Natural photographic grain and sharpness matching image 1. No text, no watermark.',
+  ].join(' ');
+}
 
 function prompt({ surface, stone, size, pattern, finish }) {
   const f = FINISH_TEXT[finish] || FINISH_TEXT.Polished;
@@ -176,7 +192,8 @@ export default {
     if (!lim.ok) return json({ error: lim.reason }, 429, H);
 
     const clean = v => String(v || '').slice(0, 60).replace(/[^\w\s×x·\-.()&']/g, '');
-    const promptText = prompt({ surface: body.surface === 'wall' ? 'wall' : 'floor', stone: clean(body.stone), size: clean(body.size), pattern: clean(body.pattern), finish: clean(body.finish) });
+    const part = o => ({ stone: clean(o && o.stone), size: clean(o && o.size), pattern: clean(o && o.pattern), finish: clean(o && o.finish) });
+    const promptText = body.surface === 'both' ? bothPrompt(part(body.floor), part(body.wall)) : prompt({ surface: body.surface === 'wall' ? 'wall' : 'floor', ...part(body) });
 
     if (env.GEMINI_KEY) {
       const g = await renderWithGemini(env, promptText, room, composite);
