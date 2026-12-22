@@ -239,3 +239,92 @@
 
   window.Velura = { config, apiReady, COLLECTIONS, persona, guidance, specs, care, catalog, tex, shortlist, quote, canQuote, dock, toast, esc };
 })();
+
+/* ═══════════════════════════════════════════════════════════════
+   VELURA · background renders
+   The AI works in the background. A POST to <api>/render now returns a job
+   right away; this wrapper then checks on the job until it finishes and hands
+   the page the finished render exactly as before, so photo.html is unchanged.
+   Also: an optional "email me the render" field, and the emailed link
+   (photo.html?job=…) which opens the finished render.
+   ═══════════════════════════════════════════════════════════════ */
+(function () {
+  'use strict';
+  var nativeFetch = window.fetch && window.fetch.bind(window);
+  if (!nativeFetch) return;
+  var qs = new URLSearchParams(location.search);
+  var apiBase = function () { return String(qs.get('api') || (window.Velura && window.Velura.config && window.Velura.config.api) || '').replace(/\/$/, ''); };
+  var $ = function (id) { return document.getElementById(id); };
+  var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var reply = function (obj, status) { return new Response(JSON.stringify(obj), { status: status, headers: { 'Content-Type': 'application/json' } }); };
+
+  function note(text) {                       // a small line under the progress text
+    var hud = $('hud'); if (!hud) return;
+    var n = $('hudQueue');
+    if (!n) { n = document.createElement('div'); n.id = 'hudQueue'; n.setAttribute('style', 'margin-top:10px;font-size:12px;letter-spacing:.04em;opacity:.7;text-align:center'); hud.appendChild(n); }
+    n.textContent = text || '';
+  }
+
+  async function waitForJob(api, job, info) {
+    var t0 = Date.now(), fails = 0, wait = 2500;
+    while (Date.now() - t0 < 12 * 60 * 1000) {
+      await sleep(wait); wait = Math.min(4500, wait + 250);
+      var r, d;
+      try { r = await nativeFetch(api + '/render/' + job); d = await r.json(); if (!r.ok && r.status !== 410) throw new Error('http ' + r.status); fails = 0; }
+      catch (e) { if (++fails >= 6) { note(''); return reply({ error: 'upstream' }, 502); } continue; }
+      if (d.status === 'done' && d.image) { note(''); return reply({ image: d.image, remaining: info.remaining }, 200); }
+      if (d.status === 'error' || r.status === 410) { note(''); return reply({ error: d.error || 'upstream' }, 502); }
+      var msg = d.status === 'queued' ? (d.waited > 20 ? 'Lots of rooms ahead of yours — hang tight…' : 'Waiting for a free slot…') : (d.attempt > 1 ? 'The AI is busy — trying again…' : '');
+      if (info.emailing && Date.now() - t0 > 40000) msg = (msg ? msg + ' ' : '') + 'We’ll email it when it’s ready.';
+      note(msg);
+    }
+    note(''); return reply({ error: 'upstream' }, 504);
+  }
+
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    var api = apiBase();
+    if (!api || url !== api + '/render' || !init || String(init.method).toUpperCase() !== 'POST') return nativeFetch(input, init);
+    var body; try { body = JSON.parse(init.body); } catch (_) { return nativeFetch(input, init); }
+    var em = $('renderEmail'), email = em ? em.value.trim() : '';
+    if (email) { body.email = email; try { localStorage.setItem('velura.email', email); } catch (_) {} }
+    return nativeFetch(input, Object.assign({}, init, { body: JSON.stringify(body) })).then(function (res) {
+      if (res.status !== 202) return res;                      // errors, or an older Worker, pass straight through
+      return res.json().then(function (d) { return d && d.job ? waitForJob(api, d.job, d) : reply({ error: 'upstream' }, 502); });
+    });
+  };
+
+  function addEmailField() {
+    var btn = $('render');
+    if (!btn || $('renderEmail')) return;
+    var st = document.createElement('style');
+    st.textContent = '.mailrow{margin-top:10px}.mailrow input{width:100%;box-sizing:border-box;background:transparent;border:1px solid rgba(255,255,255,.16);border-radius:2px;color:inherit;padding:10px 12px;font:inherit;font-size:12px;letter-spacing:.02em;outline:0}.mailrow input:focus{border-color:#c9a35b}.mailrow input::placeholder{opacity:.5}';
+    document.head.appendChild(st);
+    var row = document.createElement('div'); row.className = 'mailrow';
+    row.innerHTML = '<input id="renderEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" placeholder="Email me the render (optional)" aria-label="Email me the finished render">';
+    btn.parentNode.insertBefore(row, btn.nextSibling);
+    try { var e = localStorage.getItem('velura.email'); if (e) $('renderEmail').value = e; } catch (_) {}
+  }
+
+  function showEmailedRender() {
+    var job = qs.get('job'); if (!/^[0-9a-f]{24}$/.test(job || '')) return;
+    var api = apiBase(); if (!api) return;
+    var ov = document.createElement('div');
+    ov.setAttribute('style', 'position:fixed;inset:0;z-index:99999;background:#0b0b0c;color:#f1ece2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;font-family:Georgia,serif;overflow:auto');
+    ov.innerHTML = '<div style="letter-spacing:.3em;font-size:12px;color:#c9a35b">VELURA</div><div id="vjMsg" style="font-size:22px">Fetching your render…</div><img id="vjImg" alt="Your room with the stone you chose" style="display:none;max-width:min(100%,960px);max-height:70vh;border-radius:2px"><div id="vjAct" style="display:none;gap:12px;flex-wrap:wrap;justify-content:center"><a id="vjDl" download="velura-render.png" style="background:#c9a35b;color:#0b0b0c;padding:11px 20px;text-decoration:none;font:12px Arial;letter-spacing:.12em">DOWNLOAD</a><a href="photo.html" style="border:1px solid #c9a35b;color:#c9a35b;padding:11px 20px;text-decoration:none;font:12px Arial;letter-spacing:.12em">TRY ANOTHER ROOM</a></div>';
+    document.body.appendChild(ov);
+    var t0 = Date.now();
+    (function tick() {
+      nativeFetch(api + '/render/' + job).then(function (r) { return r.json().then(function (d) { return [r.status, d]; }); }).then(function (a) {
+        var d = a[1];
+        if (d.status === 'done' && d.image) { $('vjMsg').textContent = 'Your room, with the stone you chose'; var im = $('vjImg'); im.src = d.image; im.style.display = 'block'; $('vjDl').href = d.image; $('vjAct').style.display = 'flex'; return; }
+        if (a[0] === 404 || a[0] === 410 || d.status === 'error') { $('vjMsg').textContent = (a[0] === 404 || a[0] === 410) ? 'This render has expired.' : 'This render didn’t come through.'; $('vjAct').style.display = 'flex'; $('vjDl').style.display = 'none'; return; }
+        $('vjMsg').textContent = d.status === 'queued' ? 'Your render is waiting its turn…' : 'The AI is working on your room…';
+        if (Date.now() - t0 < 20 * 60 * 1000) setTimeout(tick, 4000);
+      }).catch(function () { setTimeout(tick, 6000); });
+    })();
+  }
+
+  function init() { addEmailField(); showEmailedRender(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
