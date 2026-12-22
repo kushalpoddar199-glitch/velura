@@ -1,10 +1,15 @@
 /**
  * Velura render API — Cloudflare Worker
  *
- * POST /render
- *   { room: <jpeg data URI>, composite: <jpeg data URI>, surface: 'floor'|'wall', stone, size, pattern, finish }
+ * POST /render      (returns at once — the AI works in the background)
+ *   { room: <jpeg data URI>, composite: <jpeg data URI>, surface: 'floor'|'wall', stone, size, pattern, finish,
+ *     email?: string }   email → the finished render is mailed as a link
  *   or surface: 'both' with floor: {stone, size, pattern, finish} and wall: {…}
- *   → { image: <url>, model, remaining }
+ *   → 202 { job, remaining }
+ * GET  /render/:job   → { status: 'queued'|'working'|'done'|'error', image?: <data URI>, error? }
+ *
+ * Jobs, inputs and results live in R2 (binding JOBS); a Cloudflare Queue (binding RENDER_Q) runs them
+ * one or two at a time so simultaneous visitors queue up instead of timing out.
  *
  * The browser lays the real slab on the floor or a wall (true scale + perspective) and sends
  * that composite with the original photo. The model only makes it photoreal:
@@ -19,6 +24,11 @@
  *   DAILY_PER_IP     var      renders per visitor per day (default 15)
  *   DAILY_TOTAL      var      renders per day across everyone — your spend cap (default 300)
  *   RATE             KV       usage limits + quote requests (leads)
+ *   JOBS             R2       render jobs + results (keep a 7-day lifecycle rule on the bucket)
+ *   RENDER_Q         Queue    producer + consumer of render jobs
+ *   RESEND_KEY       secret   (optional) Resend API key — enables "email me the render"
+ *   MAIL_FROM        var      (optional) e.g. "Velura <renders@veluraliving.in>"
+ *   SITE_URL         var      (optional) default https://veluraliving.in
  *   ADMIN_KEY        secret   password for reading leads at leads.html
  */
 
@@ -150,20 +160,145 @@ async function renderWithGemini(env, text, room, composite) {
   try {
     r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal: AbortSignal.timeout(170000),
       headers: { 'x-goog-api-key': env.GEMINI_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text }, { inline_data: a }, { inline_data: b }] }],
         generationConfig: { responseModalities: ['IMAGE'] },
       }),
     });
-  } catch (e) { return { error: 'upstream_unreachable', status: 502 }; }
-  if (!r.ok) { console.log('gemini error', r.status, (await r.text()).slice(0, 300)); return { error: 'upstream', status: 502, upstream: r.status }; }
+  } catch (e) { console.log('gemini fetch failed', String(e)); return { error: 'upstream_unreachable', status: 502, transient: true }; }
+  if (!r.ok) { console.log('gemini error', r.status, (await r.text()).slice(0, 300)); return { error: 'upstream', status: 502, upstream: r.status, transient: r.status === 429 || r.status >= 500 }; }
   const out = await r.json();
   const parts = (out.candidates && out.candidates[0] && out.candidates[0].content && out.candidates[0].content.parts) || [];
   const img = parts.find(p => (p.inlineData || p.inline_data));
   const d = img && (img.inlineData || img.inline_data);
   if (!d || !d.data) { console.log('gemini no image', JSON.stringify(out).slice(0, 300)); return { error: 'no_image', status: 502 }; }
   return { image: `data:${d.mimeType || d.mime_type || 'image/png'};base64,${d.data}`, model };
+}
+
+
+/* ── background jobs ───────────────────────────────────────────
+   R2 keys:  job/<id>.json (state)   in/<id>.json (photos + prompt)   out/<id>.txt (result data URI)   */
+const JOB_TTL_NOTE = 'results are kept 7 days (R2 lifecycle rule)';
+const newId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
+const validId = s => /^[0-9a-f]{24}$/.test(s || '');
+const validEmail = s => typeof s === 'string' && s.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+
+async function getJob(env, id) { const o = await env.JOBS.get(`job/${id}.json`); return o ? o.json() : null; }
+const putJob = (env, job) => env.JOBS.put(`job/${job.id}.json`, JSON.stringify(job), { httpMetadata: { contentType: 'application/json' } });
+
+async function commitUsage(env, ip) {
+  if (!env.RATE) return;
+  const day = new Date().toISOString().slice(0, 10), kIp = `ip:${day}:${ip}`, kAll = `all:${day}`;
+  const [a, b] = await Promise.all([env.RATE.get(kIp), env.RATE.get(kAll)]);
+  await Promise.all([
+    env.RATE.put(kIp, String(+(a || 0) + 1), { expirationTtl: 172800 }),
+    env.RATE.put(kAll, String(+(b || 0) + 1), { expirationTtl: 172800 }),
+  ]);
+}
+
+async function sendMail(env, to, id) {
+  if (!env.RESEND_KEY || !validEmail(to)) return;
+  const site = (env.SITE_URL || 'https://veluraliving.in').replace(/\/$/, '');
+  const link = `${site}/photo.html?job=${id}`;
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.RESEND_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: env.MAIL_FROM || 'Velura <renders@veluraliving.in>',
+        to: [to],
+        subject: 'Your Velura render is ready',
+        text: `Your room, with the stone you chose, is ready:\n\n${link}\n\nThe link works for 7 days.\n\nVelura — see the stone before it’s laid.`,
+        html: `<div style="font-family:Georgia,serif;max-width:480px;margin:auto;padding:32px;background:#0b0b0c;color:#f1ece2"><div style="letter-spacing:.3em;font-size:12px;color:#c9a35b">VELURA</div><h1 style="font-weight:400;font-size:28px;margin:18px 0 8px">Your render is ready</h1><p style="color:#b9b3a6;line-height:1.6">Your room, with the stone you chose.</p><p><a href="${link}" style="display:inline-block;background:#c9a35b;color:#0b0b0c;padding:12px 22px;text-decoration:none;font-family:Arial,sans-serif;font-size:13px;letter-spacing:.12em">VIEW YOUR ROOM</a></p><p style="color:#7d786c;font-size:12px">The link works for 7 days.</p></div>`,
+      }),
+    });
+    if (!r.ok) console.log('mail error', r.status, (await r.text()).slice(0, 200));
+  } catch (e) { console.log('mail failed', String(e)); }
+}
+
+/* runs one job. returns 'done' | 'retry' | 'failed' */
+async function processJob(env, id, attempt) {
+  const job = await getJob(env, id);
+  if (!job) return 'failed';
+  if (job.status === 'done') return 'done';
+  const inp = await env.JOBS.get(`in/${id}.json`);
+  if (!inp) { job.status = 'error'; job.error = 'expired'; await putJob(env, job); return 'failed'; }
+  const { text, room, composite } = await inp.json();
+  job.status = 'working'; job.attempt = attempt; job.started = job.started || Date.now(); await putJob(env, job);
+
+  let g;
+  if (env.GEMINI_KEY) g = await renderWithGemini(env, text, room, composite);
+  else g = await renderWithFal(env, text, room, composite);
+
+  if (g.error) {
+    if (g.transient && attempt < 3) { job.status = 'queued'; await putJob(env, job); return 'retry'; }
+    job.status = 'error'; job.error = g.error === 'upstream' || g.error === 'upstream_unreachable' ? 'upstream' : g.error; await putJob(env, job); return 'failed';
+  }
+  await env.JOBS.put(`out/${id}.txt`, g.image, { httpMetadata: { contentType: 'text/plain' } });
+  job.status = 'done'; job.finished = Date.now(); job.model = g.model; await putJob(env, job);
+  await Promise.all([commitUsage(env, job.ip), job.email ? sendMail(env, job.email, id) : null]);
+  return 'done';
+}
+
+async function renderWithFal(env, text, room, composite) {
+  if (!env.FAL_KEY) return { error: 'not_configured' };
+  const model = env.MODEL || 'fal-ai/nano-banana-2/edit', base = env.FAL_BASE || 'https://fal.run';
+  let r;
+  try {
+    r = await fetch(`${base}/${model}`, {
+      method: 'POST', signal: AbortSignal.timeout(170000),
+      headers: { Authorization: `Key ${env.FAL_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: text, image_urls: [room, composite], num_images: 1, aspect_ratio: 'auto', resolution: env.RESOLUTION || '1K', output_format: 'jpeg', sync_mode: true }),
+    });
+  } catch (e) { return { error: 'upstream_unreachable', transient: true }; }
+  if (!r.ok) { console.log('fal error', r.status, (await r.text()).slice(0, 300)); return { error: 'upstream', transient: r.status === 429 || r.status >= 500 }; }
+  const out = await r.json();
+  const image = out && out.images && out.images[0] && out.images[0].url;
+  if (!image) return { error: 'no_image' };
+  return { image, model };   // sync_mode returns a data URI
+}
+
+async function enqueue(req, env, ctx, H, allowed, origin) {
+  if (!(allowed.includes('*') || allowed.includes(origin))) return json({ error: 'forbidden_origin' }, 403, H);
+  if (!env.GEMINI_KEY && !env.FAL_KEY) return json({ error: 'not_configured' }, 503, H);
+  if (!env.JOBS) return json({ error: 'not_configured' }, 503, H);
+
+  let body;
+  try { body = await req.json(); } catch { return json({ error: 'bad_json' }, 400, H); }
+  const { room, composite } = body || {};
+  if (!isJpegOrPngDataUri(room) || !isJpegOrPngDataUri(composite)) return json({ error: 'bad_images' }, 400, H);
+
+  const ip = req.headers.get('CF-Connecting-IP') || 'local';
+  const lim = await checkLimits(env, ip);
+  if (!lim.ok) return json({ error: lim.reason }, 429, H);
+
+  const clean = v => String(v || '').slice(0, 60).replace(/[^\w\s×x·\-.()&']/g, '');
+  const part = o => ({ stone: clean(o && o.stone), size: clean(o && o.size), pattern: clean(o && o.pattern), finish: clean(o && o.finish) });
+  const text = body.surface === 'both' ? bothPrompt(part(body.floor), part(body.wall)) : prompt({ surface: body.surface === 'wall' ? 'wall' : 'floor', ...part(body) });
+
+  const id = newId();
+  const email = validEmail(body.email) ? body.email.trim() : '';
+  await env.JOBS.put(`in/${id}.json`, JSON.stringify({ text, room, composite }), { httpMetadata: { contentType: 'application/json' } });
+  await putJob(env, { id, status: 'queued', created: Date.now(), ip, email, surface: body.surface || 'floor' });
+
+  if (env.RENDER_Q) await env.RENDER_Q.send({ id });
+  else ctx.waitUntil(processJob(env, id, 1));          // no queue bound: best-effort in the background
+  return json({ job: id, remaining: lim.remaining, emailing: !!(email && env.RESEND_KEY) }, 202, H);
+}
+
+async function jobStatus(id, env, H) {
+  if (!validId(id)) return json({ error: 'not_found' }, 404, H);
+  const job = await getJob(env, id);
+  if (!job) return json({ error: 'not_found' }, 404, H);
+  if (job.status === 'done') {
+    const o = await env.JOBS.get(`out/${id}.txt`);
+    if (!o) return json({ status: 'error', error: 'expired' }, 410, H);
+    const uri = await o.text();               // base64 data URI — nothing in it needs JSON escaping
+    return new Response('{"status":"done","image":"' + uri + '"}', { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=300', ...H } });
+  }
+  return json({ status: job.status, error: job.error, attempt: job.attempt || 0, waited: Math.round((Date.now() - job.created) / 1000) }, 200, H);
 }
 
 export default {
@@ -174,66 +309,27 @@ export default {
     const H = cors(origin, allowed);
 
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: H });
-    if (url.pathname === '/health') return json({ ok: true, provider: env.GEMINI_KEY ? 'gemini' : 'fal', model: env.GEMINI_KEY ? (env.GEMINI_MODEL || 'gemini-2.5-flash-image') : (env.MODEL || 'fal-ai/nano-banana-2/edit'), key: !!(env.GEMINI_KEY || env.FAL_KEY) }, 200, H);
+    if (url.pathname === '/health') return json({ ok: true, provider: env.GEMINI_KEY ? 'gemini' : 'fal', model: env.GEMINI_KEY ? (env.GEMINI_MODEL || 'gemini-2.5-flash-image') : (env.MODEL || 'fal-ai/nano-banana-2/edit'), key: !!(env.GEMINI_KEY || env.FAL_KEY), jobs: !!env.JOBS, queue: !!env.RENDER_Q, mail: !!env.RESEND_KEY }, 200, H);
     if (url.pathname === '/lead' && req.method === 'POST') return saveLead(req, env, H, allowed, origin);
     if (url.pathname === '/leads' && req.method === 'GET') return listLeads(url, env, H);
-    if (url.pathname !== '/render' || req.method !== 'POST') return json({ error: 'not_found' }, 404, H);
+    if (url.pathname === '/render' && req.method === 'POST') return enqueue(req, env, ctx, H, allowed, origin);
+    const m = /^\/render\/([0-9a-f]{24})$/.exec(url.pathname);
+    if (m && req.method === 'GET') return jobStatus(m[1], env, H);
+    return json({ error: 'not_found' }, 404, H);
+  },
 
-    if (!(allowed.includes('*') || allowed.includes(origin))) return json({ error: 'forbidden_origin' }, 403, H);
-    if (!env.GEMINI_KEY && !env.FAL_KEY) return json({ error: 'not_configured' }, 503, H);
-
-    let body;
-    try { body = await req.json(); } catch { return json({ error: 'bad_json' }, 400, H); }
-    const { room, composite } = body || {};
-    if (!isJpegOrPngDataUri(room) || !isJpegOrPngDataUri(composite)) return json({ error: 'bad_images' }, 400, H);
-
-    const ip = req.headers.get('CF-Connecting-IP') || 'local';
-    const lim = await checkLimits(env, ip);
-    if (!lim.ok) return json({ error: lim.reason }, 429, H);
-
-    const clean = v => String(v || '').slice(0, 60).replace(/[^\w\s×x·\-.()&']/g, '');
-    const part = o => ({ stone: clean(o && o.stone), size: clean(o && o.size), pattern: clean(o && o.pattern), finish: clean(o && o.finish) });
-    const promptText = body.surface === 'both' ? bothPrompt(part(body.floor), part(body.wall)) : prompt({ surface: body.surface === 'wall' ? 'wall' : 'floor', ...part(body) });
-
-    if (env.GEMINI_KEY) {
-      const g = await renderWithGemini(env, promptText, room, composite);
-      if (g.error) return json({ error: g.error, status: g.upstream }, g.status, H);
-      ctx.waitUntil(lim.commit());
-      return json({ image: g.image, model: g.model, remaining: lim.remaining }, 200, H);
+  async queue(batch, env) {
+    for (const msg of batch.messages) {
+      const id = msg.body && msg.body.id;
+      if (!validId(id)) { msg.ack(); continue; }
+      let res;
+      try { res = await processJob(env, id, msg.attempts); }
+      catch (e) {
+        console.log('job crashed', id, String(e));
+        res = msg.attempts < 3 ? 'retry' : 'failed';
+        if (res === 'failed') { const j = await getJob(env, id).catch(() => null); if (j) { j.status = 'error'; j.error = 'internal'; await putJob(env, j).catch(() => {}); } }
+      }
+      if (res === 'retry') msg.retry({ delaySeconds: 15 * msg.attempts }); else msg.ack();
     }
-
-    const model = env.MODEL || 'fal-ai/nano-banana-2/edit';
-    const base = env.FAL_BASE || 'https://fal.run';
-    const input = {
-      prompt: promptText,
-      image_urls: [room, composite],
-      num_images: 1,
-      aspect_ratio: 'auto',
-      resolution: env.RESOLUTION || '1K',
-      output_format: 'jpeg',
-      sync_mode: true,          // image comes back inline and is not kept in fal's request history
-    };
-
-    let r;
-    try {
-      r = await fetch(`${base}/${model}`, {
-        method: 'POST',
-        headers: { Authorization: `Key ${env.FAL_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-    } catch (e) {
-      return json({ error: 'upstream_unreachable' }, 502, H);
-    }
-    if (!r.ok) {
-      const detail = (await r.text()).slice(0, 300);
-      console.log('fal error', r.status, detail);
-      return json({ error: 'upstream', status: r.status }, 502, H);
-    }
-    const out = await r.json();
-    const image = out && out.images && out.images[0] && out.images[0].url;
-    if (!image) return json({ error: 'no_image' }, 502, H);
-
-    ctx.waitUntil(lim.commit());
-    return json({ image, model, remaining: lim.remaining }, 200, H);
   },
 };
