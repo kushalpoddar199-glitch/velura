@@ -4,7 +4,7 @@ compatibility_date = "2026-10-01"
 
 [vars]
 # Sites allowed to call the render API (comma-separated, no trailing slash)
-ALLOWED_ORIGINS = "https://kushalpoddar199-glitch.github.io,https://velurastudio.in,https://www.velurastudio.in,http://localhost:8765"
+ALLOWED_ORIGINS = "https://kushalpoddar199-glitch.github.io,https://veluraliving.in,https://www.veluraliving.in,https://velurastudio.in,https://www.velurastudio.in,http://localhost:8765"
 MODEL = "fal-ai/nano-banana-2/edit"   # fal fallback only
 GEMINI_MODEL = "gemini-2.5-flash-image"
 RESOLUTION = "1K"
